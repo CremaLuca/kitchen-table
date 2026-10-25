@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+node_modules
+.next
+packages/server/drizzle
+packages/api-client/src/schema.ts
+openapi.json
+*.md
