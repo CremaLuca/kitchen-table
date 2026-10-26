@@ -13,7 +13,7 @@ import {
   type Statistics,
   type TransactionRecord,
   type Weekday,
-} from '@money/domain';
+} from '@kitchen-table/domain';
 import { and, gte, inArray, lt, or } from 'drizzle-orm';
 import { ownerPredicate, type Actor } from '../authz';
 import type { ServiceContext } from '../context';

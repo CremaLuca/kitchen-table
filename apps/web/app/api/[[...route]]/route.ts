@@ -1,5 +1,5 @@
 // The only server route: everything under /api (REST API and /api/auth) is the Hono app.
-import { getRuntime } from '@money/server';
+import { getRuntime } from '@kitchen-table/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

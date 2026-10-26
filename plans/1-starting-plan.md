@@ -1,12 +1,12 @@
-# Plan: Backend-first implementation of the expense tracker
+# Plan: Backend-first implementation of Kitchen table
 
-Spec: [expense-tracker.md](../expense-tracker.md), decisions: [PRODUCT_SPEC.md](../PRODUCT_SPEC.md).
+Spec: [kitchen-table.md](../kitchen-table.md), decisions: [PRODUCT_SPEC.md](../PRODUCT_SPEC.md).
 
 Build the backend as TypeScript packages in a pnpm workspace, with no Next.js dependency in the core. The Next.js app is a thin UI that reaches the backend only through the public REST API, via a typed client generated from the OpenAPI spec. Backend first, UI later.
 
 ## Status (updated 2026-10-26)
 
-Phases 0-3 are implemented. The UI and everything after it are planned in [2-ui-plan.md](2-ui-plan.md). `pnpm check` is green: 202 tests (domain 50, server 146, repo boundary tests 6), lint, typecheck, OpenAPI drift check.
+Phases 0-3 are implemented. The v1 UI (plan 2, phases A-D) is implemented too; what remains is listed in [2-ui-plan.md](2-ui-plan.md). `pnpm check` is green: 202 tests for the backend (domain 50, server 146, repo boundary tests 6) plus the UI additions, lint, typecheck, OpenAPI drift check.
 
 ### Verification list
 
@@ -25,7 +25,7 @@ Phases 0-3 are implemented. The UI and everything after it are planned in [2-ui-
 - `packages/domain/src`: `money`, `conversion`, `time`, `balance` (effects, balances, net worth, daily totals), `calendar`, `statistics`, `budget`, `search`, `recurrence`, `types`. Tests in `packages/domain/test`.
 - `packages/server/src`: `config.ts`, `logger.ts`, `db/` (`schema.ts`, generated `auth-schema.ts`, `index.ts` with advisory-locked migrator), `auth/` (Better Auth factory, bootstrap), `authz.ts`, `errors.ts`, `concurrency.ts`, `services/` (one file per area), `http/` (`app.ts`, `schemas.ts`, `serialize.ts`, `routes/*`), `i18n/defaults.ts`, `runtime.ts`, `openapi.ts`. Migrations in `packages/server/drizzle`.
 - `packages/server/test`: `harness.ts` (per-file database, in-process app, API-key clients, mutable clock), `global-setup.ts`, and `auth`, `transactions`, `reports`, `users`, `permissions` (route matrix), `client` tests.
-- `apps/web`: placeholder page, catch-all `app/api/[[...route]]/route.ts`, `instrumentation.ts`, `next.config.ts` (standalone, `outputFileTracingRoot`, `transpilePackages`, traced `drizzle/` folder).
+- `apps/web`: the v1 UI (see plan 2), catch-all `app/api/[[...route]]/route.ts`, `instrumentation.ts`, `next.config.ts` (standalone, `outputFileTracingRoot`, `transpilePackages`, traced `drizzle/` folder).
 
 ### Deviations from the plan
 

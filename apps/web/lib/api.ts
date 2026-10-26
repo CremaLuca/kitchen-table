@@ -1,4 +1,4 @@
-import { createApiClient } from '@money/api-client';
+import { createApiClient } from '@kitchen-table/api-client';
 
 export const api = createApiClient({ baseUrl: '' });
 

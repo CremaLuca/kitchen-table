@@ -1,4 +1,4 @@
-import { parseMinorUnits } from '@money/domain';
+import { parseMinorUnits } from '@kitchen-table/domain';
 import type { AppDeps } from '../../context';
 import { exportCsv } from '../../services/export';
 import { searchTransactions } from '../../services/search';

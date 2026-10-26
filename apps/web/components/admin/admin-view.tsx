@@ -1,0 +1,250 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2 } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useEffect, useState, type FormEvent } from 'react';
+import { api, unwrap } from '../../lib/api';
+import { useErrorText } from '../../lib/hooks';
+import { keys, useMe } from '../../lib/queries';
+import type { Settings } from '../../lib/types';
+import { Button } from '../ui/button';
+import { ErrorText, Field } from '../ui/field';
+import { Input, Select } from '../ui/input';
+import { Section, SettingsFields } from '../settings/profile';
+
+export function AdminView() {
+  const t = useTranslations('admin');
+  const { data: me } = useMe();
+  if (!me?.isAdmin) return <p className="text-sm text-muted-foreground">{t('forbidden')}</p>;
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+      <h1 className="text-xl font-semibold">{t('title')}</h1>
+      <UsersSection />
+      <InvitesSection />
+      <DefaultsSection />
+    </div>
+  );
+}
+
+function UsersSection() {
+  const t = useTranslations('admin');
+  const errorText = useErrorText();
+  const client = useQueryClient();
+  const users = useQuery({
+    queryKey: keys.adminUsers,
+    queryFn: () => unwrap(api.GET('/api/v1/admin/users')),
+  });
+  const [username, setUsername] = useState('');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [language, setLanguage] = useState<'en' | 'it'>('en');
+
+  const create = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST('/api/v1/admin/users', {
+          body: {
+            username: username.trim(),
+            password,
+            language,
+            ...(name.trim() ? { name: name.trim() } : {}),
+          },
+        }),
+      ),
+    onSuccess: async () => {
+      setUsername('');
+      setName('');
+      setPassword('');
+      await client.invalidateQueries({ queryKey: keys.adminUsers });
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    create.mutate();
+  };
+
+  return (
+    <Section title={t('users')}>
+      <ul className="text-sm">
+        {(users.data ?? []).map((u) => (
+          <li key={u.id} className="flex justify-between py-1">
+            <span>
+              {u.name} <span className="text-muted-foreground">@{u.username}</span>
+            </span>
+            {u.isAdmin && <span className="text-xs text-muted-foreground">{t('adminBadge')}</span>}
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={submit} className="grid grid-cols-2 gap-3">
+        <Field label={t('username')}>
+          <Input
+            required
+            minLength={3}
+            maxLength={30}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </Field>
+        <Field label={t('displayName')}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label={t('password')}>
+          <Input
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </Field>
+        <Field label={t('language')}>
+          <Select value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'it')}>
+            <option value="en">English</option>
+            <option value="it">Italiano</option>
+          </Select>
+        </Field>
+        <div className="col-span-2 flex flex-col gap-2">
+          <ErrorText message={errorText(create.error)} />
+          <Button type="submit" disabled={create.isPending} className="self-end">
+            {t('createUser')}
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function InvitesSection() {
+  const t = useTranslations('admin');
+  const locale = useLocale();
+  const errorText = useErrorText();
+  const client = useQueryClient();
+  const [hours, setHours] = useState('72');
+  const [created, setCreated] = useState<string | null>(null);
+
+  const invites = useQuery({
+    queryKey: keys.adminInvites,
+    queryFn: () => unwrap(api.GET('/api/v1/admin/invites')),
+  });
+  const refresh = () => client.invalidateQueries({ queryKey: keys.adminInvites });
+
+  const create = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST('/api/v1/admin/invites', {
+          body: hours ? { expiresInHours: Number(hours) } : {},
+        }),
+      ),
+    onSuccess: async (invite) => {
+      setCreated(invite.url);
+      await refresh();
+    },
+  });
+
+  const revoke = useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.DELETE('/api/v1/admin/invites/{id}', { params: { path: { id } } })),
+    onSuccess: refresh,
+  });
+
+  const date = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+      new Date(iso),
+    );
+
+  return (
+    <Section title={t('invites')}>
+      {created && (
+        <div role="status" className="rounded-md bg-muted p-3 text-sm">
+          <p className="mb-1">{t('inviteShownOnce')}</p>
+          <code className="break-all">{created}</code>
+        </div>
+      )}
+      <ul className="text-sm">
+        {(invites.data ?? []).map((i) => (
+          <li key={i.id} className="flex items-center justify-between py-1">
+            <span>
+              {i.usedAt
+                ? t('used', { date: date(i.usedAt) })
+                : t('expires', { date: date(i.expiresAt) })}
+            </span>
+            {!i.usedAt && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('revoke')}
+                onClick={() => revoke.mutate(i.id)}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          create.mutate();
+        }}
+        className="flex items-end gap-3"
+      >
+        <Field label={t('expiresInHours')} className="flex-1">
+          <Input type="number" min={1} value={hours} onChange={(e) => setHours(e.target.value)} />
+        </Field>
+        <Button type="submit" disabled={create.isPending}>
+          {t('createInvite')}
+        </Button>
+      </form>
+      <ErrorText message={errorText(create.error ?? revoke.error)} />
+    </Section>
+  );
+}
+
+type Draft = Omit<Settings, 'updatedAt'>;
+
+function DefaultsSection() {
+  const t = useTranslations('admin');
+  const tc = useTranslations('common');
+  const errorText = useErrorText();
+  const client = useQueryClient();
+  const defaults = useQuery({
+    queryKey: keys.adminDefaults,
+    queryFn: () => unwrap(api.GET('/api/v1/admin/default-settings')),
+  });
+  const [draft, setDraft] = useState<Draft | null>(null);
+
+  useEffect(() => {
+    if (defaults.data && !draft) {
+      const { updatedAt: _ignored, ...rest } = defaults.data;
+      setDraft(rest);
+    }
+  }, [defaults.data, draft]);
+
+  const save = useMutation({
+    mutationFn: (body: Draft) => unwrap(api.PUT('/api/v1/admin/default-settings', { body })),
+    onSuccess: (saved) => client.setQueryData(keys.adminDefaults, saved),
+  });
+
+  if (!draft) return null;
+  return (
+    <Section title={t('defaults')}>
+      <p className="text-sm text-muted-foreground">{t('defaultsHint')}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate(draft);
+        }}
+        className="flex flex-col gap-3"
+      >
+        <SettingsFields draft={draft} onChange={setDraft} />
+        <ErrorText message={errorText(save.error)} />
+        <Button type="submit" disabled={save.isPending} className="self-end">
+          {tc('save')}
+        </Button>
+      </form>
+    </Section>
+  );
+}

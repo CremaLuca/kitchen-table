@@ -1,4 +1,4 @@
-# Product Spec: Expense Tracker
+# Product Spec: Kitchen table
 
 ## Product Overview
 Self-hosted, multi-user, multi-currency web app (PWA) to track expenses, earnings, budgets and balances for household finance. Single container plus PostgreSQL, configured only through env vars.
@@ -13,7 +13,7 @@ Self-hosted, multi-user, multi-currency web app (PWA) to track expenses, earning
 Households need one private place to track money across accounts and currencies, with shared budgets, without handing data to a third-party service.
 
 ## MVP Scope
-Detailed behavior lives in [expense-tracker.md](expense-tracker.md).
+Detailed behavior lives in [kitchen-table.md](kitchen-table.md).
 
 In scope (proposed phases, to confirm):
 - v1: accounts, expense/earning/transfer/conversion/balance adjustment, categories, calendar view, budget view, statistics, accounts/net worth view, search, CSV export, single-user plus admin-created users, basic public API, i18n (en, it), light/dark
@@ -89,8 +89,40 @@ Out of scope for v1 (decided):
 | 2026-10-26 | Adjustments accept a signed difference or a target balance | Difference only | Reconciliation is naturally expressed as "balance should be X" |
 | 2026-10-26 | Optimistic concurrency on `updatedAt` for every PUT; identical retries succeed | Last write wins | Safe retries and lost-update protection for third-party clients |
 | 2026-10-26 | CSV export in major units; text cells starting with `= + - @` are prefixed with `'` | Raw minor units; unescaped cells | Readable in spreadsheets and safe against formula injection |
+| 2026-10-26 | `apps/web` may import the pure `domain` package (money parse/format, conversion math, calendar helpers); `server` stays banned | Duplicate the rules in the UI, or move them into the API | One implementation of money rules; `domain` has no IO |
+| 2026-10-26 | Theme (light/dark) is per device; language and earning/expense colors are per user | All per user | A phone and a desktop can differ in lighting; colors and language follow the person |
+| 2026-10-26 | Login, logout and password change are `/api/v1/auth/*` wrapper endpoints | UI calls Better Auth routes directly | The generated client covers everything the UI needs; same-origin check and cookie handling in one place |
+| 2026-10-26 | Web UI is client-rendered (TanStack Query, session cookie); route guard is client-side via `/me` | Server components, Next proxy redirect | The REST API stays the only data path; no data fetching on the Next server |
+| 2026-10-26 | PWA is manifest and icons only, no service worker | Service worker now | Offline and push are later and need HTTPS |
+| 2026-10-26 | Browser end-to-end tests (`pnpm e2e`) run against the PGlite socket server and are outside `pnpm check` | Part of `pnpm check`; Testcontainers | Needs a browser and a production build; keeps the pre-push hook fast |
+
+## Working Notes (lessons from building the UI)
+
+The UI session lost most of its time on tooling and on e2e debugging loops, not on the features. Check these first.
+
+Environment (Windows, git-bash, corporate proxy):
+- `node` is a `winpty` alias: any redirected or piped stdout fails with "stdout is not a tty". Use `command node ...` (or `pnpm exec tsx ...`).
+- Terminal tools can close on heredocs that call `python3`; write files with the editor tools, not shell heredocs.
+- `create_file` refuses to overwrite: delete the file first, or use the edit tools.
+- `pnpm check` takes 2-3 minutes (20 vitest workers, PGlite per file) and exceeds a 120 s tool timeout. Redirect to a log (`pnpm check > /tmp/check.log 2>&1`) and read it when done. Iterate with `pnpm exec vitest run --project web` and `pnpm --filter @kitchen-table/web typecheck` instead.
+- Playwright cannot download Chromium (TLS inspection: `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`). Use an installed browser: `PW_CHANNEL=msedge pnpm e2e`. Do not disable TLS verification.
+- `pnpm e2e` rebuilds the app (about a minute). When only `e2e/*.spec.ts` changed, run `PW_CHANNEL=msedge pnpm exec playwright test`.
+- Plain `curl` to localhost goes through the proxy; use `--noproxy '*'` or Node `fetch`.
+
+Behaviors that looked like app bugs:
+- Better Auth throttles sign-in to 3 per 10 s per client. `POST /api/v1/auth/login` turns every non-OK answer, including the 429, into a 401 "Invalid username or password", so a correct password can look wrong. e2e logs in once and reuses the cookie (`e2e/.auth`). Known gap: the wrapper should pass 429 through.
+- Standalone Next output has no `.next/static` or `public`: copy both next to `server.js` (Dockerfile and `e2e/global-setup.ts` do).
+- A label that wraps a `<select>` has the option texts in its text, so Playwright `getByLabel('X', { exact: true })` finds nothing; match the prefix with a regex. A `CurrencySelect` with its own `aria-label` also hides the wrapping label.
+- `position: fixed` bars create stacking contexts: a dropdown inside the top bar (`z-40`) cannot rise above the nav unless the bar itself is higher.
+
+Rules for new UI code:
+- Forms that read reference data (accounts, currencies, categories) into `useState` defaults must render only after that data is loaded; otherwise defaults come out wrong (the budget editor picked AED).
+- Money amounts are minor-unit strings; times are ISO instants. `datetime-local` has minute precision, so keep the exact instant while the field is untouched, otherwise balance adjustments and ordering inside the same minute are wrong.
+- Test with seeded `QueryClient` data (`apps/web/test/render.tsx`); no network is needed for component tests.
+
+Debug e2e failures in this order: the Playwright error-context page snapshot, then a direct `fetch` probe of the API, then the app code. Probing the login endpoint with a loop of requests found the throttle in one run, after four failed full runs.
 
 ## Open Questions
-See the "Open questions" section in [expense-tracker.md](expense-tracker.md).
-
+See the "Open questions" section in [kitchen-table.md](kitchen-table.md).
+kitche
 Still open after the backend implementation: user deletion, password reset without email, group admin transfer, sharing revocation, per-type notification preferences, API versioning policy beyond the `/api/v1` prefix, backup/restore guidance, licensing, project name. Implementation status and remaining work: [plans/1-starting-plan.md](plans/1-starting-plan.md).

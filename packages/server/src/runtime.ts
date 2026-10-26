@@ -40,7 +40,7 @@ export async function createRuntime(
   return createRuntimeOn(connectPostgres(config.databaseUrl), config);
 }
 
-const KEY = Symbol.for('money-manager.runtime');
+const KEY = Symbol.for('kitchen-table.runtime');
 
 /** One runtime per process, shared across hot reloads and route modules. */
 export function getRuntime(): Promise<Runtime> {

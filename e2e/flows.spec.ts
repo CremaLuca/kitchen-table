@@ -1,0 +1,213 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { ADMIN } from './env';
+
+// Flows build on each other and share one database, so they run in order.
+test.describe.configure({ mode: 'serial' });
+
+// Better Auth throttles sign-in (3 per 10 s), so only the first test logs in; the rest reuse its cookies.
+const SESSION = 'e2e/.auth/admin.json';
+
+async function login(page: Page, username = ADMIN.username, password = ADMIN.password) {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page).toHaveURL(/\/calendar/);
+}
+
+async function open(page: Page) {
+  const { cookies } = JSON.parse(readFileSync(SESSION, 'utf8')) as {
+    cookies: Parameters<BrowserContext['addCookies']>[0];
+  };
+  await page.context().addCookies(cookies);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/calendar/);
+}
+
+const goTo = (page: Page, tab: string) =>
+  page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: tab })
+    .click();
+
+const sheet = (page: Page, title: string) => page.getByRole('dialog', { name: title });
+const field = (scope: ReturnType<typeof sheet>, label: string) =>
+  scope.getByLabel(label, { exact: true });
+// A label wrapping a <select> also contains its option texts, so match on the prefix.
+const select = (scope: ReturnType<typeof sheet>, label: string) =>
+  scope.getByLabel(new RegExp(`^${label}`));
+
+async function addAccount(page: Page, name: string, initial?: string) {
+  await goTo(page, 'Accounts');
+  await page.getByRole('button', { name: 'Add account' }).click();
+  const dialog = sheet(page, 'New account');
+  await field(dialog, 'Name').fill(name);
+  await field(dialog, 'Type').fill('Checking account');
+  await select(dialog, 'Default currency').selectOption('EUR');
+  if (initial) await field(dialog, 'Initial balance').fill(initial);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('article', { name })).toBeVisible();
+}
+
+async function openAdd(page: Page) {
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
+  return sheet(page, 'Add transaction');
+}
+
+async function save(dialog: ReturnType<typeof sheet>) {
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test('login rejects a wrong password and accepts the admin', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill(ADMIN.username);
+  await page.getByLabel('Password').fill('wrong-password');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.locator('form').getByRole('alert')).toHaveText('Wrong username or password');
+  await login(page);
+  mkdirSync('e2e/.auth', { recursive: true });
+  await page.context().storageState({ path: SESSION });
+});
+
+test('create accounts', async ({ page }) => {
+  await open(page);
+  await addAccount(page, 'Main', '1000');
+  await expect(page.getByRole('article', { name: 'Main' })).toContainText('1,000.00 EUR');
+  await addAccount(page, 'Wallet');
+});
+
+test('add expense, earning, transfer and conversion', async ({ page }) => {
+  await open(page);
+
+  let dialog = await openAdd(page);
+  await field(dialog, 'Amount').fill('25.50');
+  await select(dialog, 'Category').selectOption({ label: 'Food & drinks' });
+  await select(dialog, 'Sub-category').selectOption({ label: 'Groceries' });
+  await field(dialog, 'Name').fill('Weekly shop');
+  await save(dialog);
+
+  dialog = await openAdd(page);
+  await dialog.getByRole('tab', { name: 'Earning' }).click();
+  await field(dialog, 'Amount').fill('100');
+  await field(dialog, 'Name').fill('Salary');
+  await save(dialog);
+
+  dialog = await openAdd(page);
+  await dialog.getByRole('tab', { name: 'Transfer' }).click();
+  await select(dialog, 'To account').selectOption({ label: 'Wallet' });
+  await field(dialog, 'Amount').fill('50');
+  await field(dialog, 'Fee').fill('1');
+  await save(dialog);
+
+  dialog = await openAdd(page);
+  await dialog.getByRole('tab', { name: 'Conversion' }).click();
+  await field(dialog, 'Amount').fill('100');
+  await select(dialog, 'Destination currency').selectOption('USD');
+  await field(dialog, 'Rate').fill('1.1');
+  await expect(field(dialog, 'Destination amount')).toHaveValue('110.00');
+  await save(dialog);
+});
+
+test('calendar shows the totals and the day list', async ({ page }) => {
+  await open(page);
+  const totals = page.getByRole('table', { name: 'Monthly totals' });
+  await expect(totals).toContainText('100.00 EUR'); // earnings
+  await expect(totals).toContainText('26.50 EUR'); // expense 25.50 + fee 1.00
+  await expect(totals).toContainText('73.50 EUR'); // net
+
+  await page.locator('[aria-current="date"]').click();
+  const day = page.getByRole('dialog').first();
+  await expect(day.getByText('Weekly shop')).toBeVisible();
+  await expect(day.getByText('Salary')).toBeVisible();
+
+  // Edit from the day list, delete, and come back to the list.
+  await day.getByText('Salary').click();
+  const edit = sheet(page, 'Edit transaction');
+  await field(edit, 'Amount').fill('120');
+  await save(edit);
+  await expect(day.getByText('120.00 EUR')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(totals).toContainText('120.00 EUR');
+});
+
+test('budget status', async ({ page }) => {
+  await open(page);
+  await goTo(page, 'Budget');
+  await page.getByRole('button', { name: 'Create budget' }).click();
+  const dialog = sheet(page, 'Budget');
+  await dialog.getByLabel('Amount').fill('500');
+  await dialog.getByRole('button', { name: 'Add limit' }).click();
+  await dialog.getByLabel('Category').nth(1).selectOption({ label: 'Food & drinks' });
+  await dialog.getByLabel('Amount').nth(1).fill('100');
+  await save(dialog);
+
+  const food = page.getByRole('progressbar', { name: 'Food & drinks' });
+  await expect(page.getByText('25.50 EUR / 100.00 EUR')).toBeVisible();
+  await expect(page.getByText('26.50 EUR / 500.00 EUR')).toBeVisible();
+  await expect(food).toBeVisible();
+  await expect(food.locator('[data-status="green"]')).toBeVisible();
+});
+
+test('statistics by category', async ({ page }) => {
+  await open(page);
+  await goTo(page, 'Statistics');
+  const expenses = page.getByRole('region', { name: 'Expenses' });
+  await expect(expenses.getByText('Food & drinks')).toBeVisible();
+  await expect(expenses.getByText('Fees')).toBeVisible();
+  const earnings = page.getByRole('region', { name: 'Earnings' });
+  await expect(earnings.getByText('Uncategorized')).toBeVisible();
+});
+
+test('accounts: balances, net worth and balance adjustment', async ({ page }) => {
+  await open(page);
+  await goTo(page, 'Accounts');
+  const worth = page.getByRole('region', { name: 'Net worth' });
+  await expect(worth).toContainText('993.50 EUR');
+  await expect(worth).toContainText('110.00 USD');
+
+  await page
+    .getByRole('article', { name: 'Main' })
+    .getByRole('button', { name: 'Adjust balance' })
+    .click();
+  const dialog = sheet(page, 'Add transaction');
+  await select(dialog, 'Adjust by').selectOption('target');
+  await field(dialog, 'Target balance').fill('1000');
+  await save(dialog);
+  await expect(worth).toContainText('1,050.00 EUR');
+});
+
+test('search with keywords', async ({ page }) => {
+  await open(page);
+  const search = page.getByRole('searchbox', { name: 'Search' });
+  await search.focus();
+  await expect(page.getByRole('option', { name: 'amount:' })).toBeVisible();
+  await page.getByRole('option', { name: 'name:' }).click();
+  await page.keyboard.type('Weekly');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/search\?q=name%3AWeekly/);
+  await expect(page.getByText('Weekly shop')).toBeVisible();
+  await expect(page.getByText('Salary')).toHaveCount(0);
+});
+
+test('invite link: admin creates it, a new user joins', async ({ page, browser }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Administration' }).click();
+  await page.getByRole('button', { name: 'Create invite' }).click();
+  const link = await page.locator('code').first().innerText();
+  expect(link).toContain('/invite/');
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(link);
+  await guest.getByLabel('Username').fill('guest');
+  await guest.getByLabel('Password').fill('guest-password-1');
+  await guest.getByRole('button', { name: 'Create account' }).click();
+  await expect(guest).toHaveURL(/\/calendar/);
+  // A fresh user starts with their own empty data.
+  await goTo(guest, 'Accounts');
+  await expect(guest.getByText('No accounts yet.')).toBeVisible();
+  await guest.context().close();
+});

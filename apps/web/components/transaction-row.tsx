@@ -1,0 +1,87 @@
+'use client';
+
+import { useLocale, useTranslations } from 'next-intl';
+import { useAccounts, useCategories, useSettings } from '../lib/queries';
+import type { Transaction } from '../lib/types';
+import { Money } from './money';
+
+function AmountCell({ tx }: { tx: Transaction }) {
+  const amount = BigInt(tx.amount);
+  switch (tx.type) {
+    case 'expense':
+      return <Money amount={-amount} currency={tx.currency} tone="expense" />;
+    case 'earning':
+      return <Money amount={amount} currency={tx.currency} tone="earning" />;
+    case 'adjustment':
+      return (
+        <Money amount={amount} currency={tx.currency} tone={amount < 0n ? 'expense' : 'earning'} />
+      );
+    case 'conversion':
+      return (
+        <span>
+          <Money amount={amount} currency={tx.currency} /> →{' '}
+          <Money amount={tx.destinationAmount ?? '0'} currency={tx.destinationCurrency ?? ''} />
+        </span>
+      );
+    case 'transfer':
+      return <Money amount={amount} currency={tx.currency} />;
+  }
+}
+
+/** One transaction as a tappable row. */
+export function TransactionRow({
+  tx,
+  onSelect,
+  showDate = false,
+}: {
+  tx: Transaction;
+  onSelect: (tx: Transaction) => void;
+  showDate?: boolean;
+}) {
+  const t = useTranslations('transaction');
+  const locale = useLocale();
+  const timeZone = useSettings().data?.timezone ?? 'UTC';
+  const accounts = useAccounts().data ?? [];
+  const categories = useCategories().data ?? [];
+
+  const accountName = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? '';
+  const category = categories.find((c) => c.id === tx.categoryId);
+  const parent = category?.parentId ? categories.find((c) => c.id === category.parentId) : null;
+
+  const title = tx.name || t(`type.${tx.type}`);
+  const subtitle = [
+    tx.type === 'transfer'
+      ? `${accountName(tx.accountId)} → ${accountName(tx.destinationAccountId)}`
+      : accountName(tx.accountId),
+    parent ? `${parent.name} / ${category?.name}` : category?.name,
+    ...tx.tags.map((tag) => `#${tag}`),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const when = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    ...(showDate ? { dateStyle: 'medium' as const } : {}),
+    timeStyle: 'short',
+  }).format(new Date(tx.occurredAt));
+
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onSelect(tx)}
+        className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left hover:bg-muted"
+      >
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{title}</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {when} · {subtitle}
+          </span>
+        </span>
+        <span className="shrink-0 text-sm">
+          <AmountCell tx={tx} />
+        </span>
+      </button>
+    </li>
+  );
+}

@@ -1,6 +1,5 @@
-import { useTranslations } from 'next-intl';
+import { StatisticsView } from '../../../components/statistics-view';
 
 export default function StatisticsPage() {
-  const t = useTranslations('nav');
-  return <h1 className="text-xl font-semibold">{t('statistics')}</h1>;
+  return <StatisticsView />;
 }

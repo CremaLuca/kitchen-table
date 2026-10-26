@@ -9,7 +9,11 @@ const config: NextConfig = {
   output: 'standalone',
   // Trace workspace packages from the monorepo root so standalone can resolve them.
   outputFileTracingRoot: root,
-  transpilePackages: ['@money/server', '@money/domain', '@money/api-client'],
+  transpilePackages: [
+    '@kitchen-table/server',
+    '@kitchen-table/domain',
+    '@kitchen-table/api-client',
+  ],
   serverExternalPackages: ['pg', 'pino'],
   // SQL migrations are read from disk at startup.
   outputFileTracingIncludes: { '/api/**': ['../../packages/server/drizzle/**'] },

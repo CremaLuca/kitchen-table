@@ -7,7 +7,7 @@ import {
   type LocalDate,
   type TransactionRecord,
   type TransactionType,
-} from '@money/domain';
+} from '@kitchen-table/domain';
 import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { can, type Actor, type OwnerRef } from '../authz';
 import { DEFAULT_LIMIT, MAX_LIMIT, resolveWrite, sameValues } from '../concurrency';

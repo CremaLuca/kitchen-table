@@ -6,3 +6,6 @@ coverage
 .env
 .env.*
 .pglite
+e2e/.auth
+test-results
+playwright-report

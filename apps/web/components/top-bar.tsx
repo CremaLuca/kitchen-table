@@ -1,16 +1,16 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, Menu, Monitor, Moon, Search, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DropdownMenu } from 'radix-ui';
-import { useState, type FormEvent } from 'react';
+import { Suspense } from 'react';
 import { api, unwrap } from '../lib/api';
 import { useMe } from '../lib/queries';
-import { Input } from './ui/input';
+import { SearchBar } from './search-bar';
 
 const item =
   'flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-muted';
@@ -21,13 +21,6 @@ export function TopBar() {
   const client = useQueryClient();
   const { data: me } = useMe();
   const { theme, setTheme } = useTheme();
-  const [query, setQuery] = useState('');
-
-  const search = (e: FormEvent) => {
-    e.preventDefault();
-    const q = query.trim();
-    if (q) router.push(`/search?q=${encodeURIComponent(q)}`);
-  };
 
   const logout = async () => {
     await unwrap(api.POST('/api/v1/auth/logout'));
@@ -42,18 +35,10 @@ export function TopBar() {
   ] as const;
 
   return (
-    <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background px-3">
-      <form onSubmit={search} role="search" className="relative flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          aria-label={t('search')}
-          placeholder={t('searchPlaceholder')}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="pl-9"
-        />
-      </form>
+    <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-background px-3">
+      <Suspense fallback={<div className="flex-1" />}>
+        <SearchBar />
+      </Suspense>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger
           aria-label={t('menu')}

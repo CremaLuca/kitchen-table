@@ -1,6 +1,5 @@
-import { useTranslations } from 'next-intl';
+import { BudgetView } from '../../../components/budget-view';
 
 export default function BudgetPage() {
-  const t = useTranslations('nav');
-  return <h1 className="text-xl font-semibold">{t('budget')}</h1>;
+  return <BudgetView />;
 }

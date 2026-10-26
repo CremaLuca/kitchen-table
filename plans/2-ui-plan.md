@@ -1,6 +1,16 @@
 # Plan: v1 web UI and API gaps
 
-Spec: [expense-tracker.md](../expense-tracker.md), decisions: [PRODUCT_SPEC.md](../PRODUCT_SPEC.md), previous plan: [1-starting-plan.md](1-starting-plan.md) (backend, done).
+## Status (updated 2026-10-26)
+
+Phases A-D are implemented. `pnpm check` is green and `pnpm e2e` passes 9 flows against the PGlite socket server (run with an installed Edge: `PW_CHANNEL=msedge pnpm e2e`, because the Chromium download is blocked on the dev machine). Not done: the manual phone/desktop, light/dark and en/it pass (verification step 3), and `docker compose up --build` (see the deferred list).
+
+Notes from the implementation:
+
+- Better Auth throttles sign-in (3 per 10 s per client), so the e2e flows log in once and reuse the cookie.
+- The standalone build leaves out `.next/static` and `public`: the Dockerfile copies both, the e2e global setup copies them next to `server.js`.
+- A transaction left on its default date is stored with the exact current instant (not the minute shown), so a balance adjustment entered right after sees all earlier entries.
+
+Spec: [kitchen-table.md](../kitchen-table.md), decisions: [PRODUCT_SPEC.md](../PRODUCT_SPEC.md), previous plan: [1-starting-plan.md](1-starting-plan.md) (backend, done).
 
 Build the v1 UI in `apps/web` on top of the existing REST API, after closing the few API gaps the UI needs. Scope is v1 only: no recurrence, groups, sharing, notifications or offline sync. Real Postgres and Docker verification is deliberately not part of this plan.
 
@@ -14,7 +24,7 @@ Build the v1 UI in `apps/web` on top of the existing REST API, after closing the
 - Layout: mobile-first (Android-like bottom tabs, FAB, bottom-sheet modals), responsive up to desktop.
 - PWA: manifest and icons only. No service worker (offline and push are later and need HTTPS).
 - Autocomplete and account type hints: one `GET /api/v1/suggestions` endpoint. Account `type` stays free text with suggestions.
-- `apps/web` may import the pure `@money/domain` (money parse/format, conversion math, calendar helpers) besides `@money/api-client`. `@money/server` stays banned except the existing catch-all route and `instrumentation.ts`.
+- `apps/web` may import the pure `@kitchen-table/domain` (money parse/format, conversion math, calendar helpers) besides `@kitchen-table/api-client`. `@kitchen-table/server` stays banned except the existing catch-all route and `instrumentation.ts`.
 - Route guard: client-side only (via `GET /api/v1/me`). A Next proxy redirect is not added.
 - Admin UI included: users, invites, default settings for new users.
 - E2E (Playwright) runs against the PGlite socket server, as a separate `pnpm e2e` script outside `pnpm check` and the pre-push hook.
@@ -36,8 +46,8 @@ Exit: `pnpm check` green with the new endpoints in the generated client.
 
 ## Phase B: web foundation (depends on A for the auth types)
 
-4. Dependencies in `apps/web/package.json`: Tailwind, shadcn/ui, TanStack Query, next-intl, next-themes, Recharts, lucide-react. Add `@money/domain` as a workspace dependency (already in `transpilePackages`).
-5. Relax the `apps/web` rule in `eslint.config.mjs` to allow `@money/domain` and keep `@money/server` banned. Update `tests/boundaries.test.ts` (web may import domain; still may not import server).
+4. Dependencies in `apps/web/package.json`: Tailwind, shadcn/ui, TanStack Query, next-intl, next-themes, Recharts, lucide-react. Add `@kitchen-table/domain` as a workspace dependency (already in `transpilePackages`).
+5. Relax the `apps/web` rule in `eslint.config.mjs` to allow `@kitchen-table/domain` and keep `@kitchen-table/server` banned. Update `tests/boundaries.test.ts` (web may import domain; still may not import server).
 6. Vitest project for web (jsdom, Testing Library) in `vitest.config.ts` so `pnpm check` runs component tests.
 7. Client layer:
    - same-origin `createApiClient` provider and a TanStack Query client with query-key conventions and invalidation after writes
@@ -47,7 +57,7 @@ Exit: `pnpm check` green with the new endpoints in the generated client.
 8. i18n: next-intl with `en` and `it` message files, language from the user's setting or cookie, `DEFAULT_LANGUAGE` for public pages.
 9. Styling: light/dark with next-themes; earning and expense colors from user settings exposed as CSS variables.
 10. App shell: client auth guard via `/me`; bottom tabs (calendar, budget, statistics, accounts); top bar with search field and menu; red FAB bottom right; modals as bottom sheets on mobile; initial tab from `settings.defaultView`.
-11. Shared money components built on `@money/domain`: amount input (minor units, per-currency precision), money formatter, currency selector.
+11. Shared money components built on `@kitchen-table/domain`: amount input (minor units, per-currency precision), money formatter, currency selector.
 
 ## Phase C: screens (after B; steps 12-20 are independent of each other)
 
@@ -96,7 +106,7 @@ Exit: `pnpm check` green with the new endpoints in the generated client.
 1. `pnpm check` green: new contract tests, web component tests, boundary test, OpenAPI drift check.
 2. `pnpm e2e` green against the PGlite socket server.
 3. Manual pass on a phone-sized viewport and desktop: light and dark, en and it, custom earning/expense colors.
-4. `next build` standalone still starts with `@money/domain` imported in web.
+4. `next build` standalone still starts with `@kitchen-table/domain` imported in web.
 
 ## Deferred / known gaps
 

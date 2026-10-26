@@ -1,4 +1,4 @@
-import { formatAmount } from '@money/domain';
+import { formatAmount } from '@kitchen-table/domain';
 import { inArray } from 'drizzle-orm';
 import type { Actor } from '../authz';
 import type { ServiceContext } from '../context';

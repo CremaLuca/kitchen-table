@@ -1,4 +1,9 @@
-import { parseMinorUnits, parseLocalDate, FEES_KEY, type CategoryTotal } from '@money/domain';
+import {
+  parseMinorUnits,
+  parseLocalDate,
+  FEES_KEY,
+  type CategoryTotal,
+} from '@kitchen-table/domain';
 import type { AppDeps } from '../../context';
 import { deleteBudget, getBudget, getBudgetStatus, putBudget } from '../../services/budgets';
 import { getBalances, getCalendar, getStatistics, toAmountList } from '../../services/reports';

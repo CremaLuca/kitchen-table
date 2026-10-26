@@ -1,4 +1,9 @@
-import { endOfLocalDay, parseSearch, startOfLocalDay, type SearchTerm } from '@money/domain';
+import {
+  endOfLocalDay,
+  parseSearch,
+  startOfLocalDay,
+  type SearchTerm,
+} from '@kitchen-table/domain';
 import { and, desc, eq, getTableColumns, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Actor } from '../authz';

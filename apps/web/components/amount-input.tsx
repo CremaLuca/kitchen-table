@@ -1,6 +1,6 @@
 'use client';
 
-import { formatAmount } from '@money/domain';
+import { formatAmount } from '@kitchen-table/domain';
 import { useEffect, useState } from 'react';
 import { isAmountPrefix, parseAmountText } from '../lib/money';
 import { Input } from './ui/input';

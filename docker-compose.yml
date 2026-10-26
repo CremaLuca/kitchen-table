@@ -6,13 +6,13 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: money
+      POSTGRES_USER: kitchen_table
       POSTGRES_PASSWORD: change-me-db
-      POSTGRES_DB: money
+      POSTGRES_DB: kitchen_table
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U money -d money']
+      test: ['CMD-SHELL', 'pg_isready -U kitchen_table -d kitchen_table']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -26,7 +26,7 @@ services:
     ports:
       - '3000:3000'
     environment:
-      DATABASE_URL: postgres://money:change-me-db@db:5432/money
+      DATABASE_URL: postgres://kitchen_table:change-me-db@db:5432/kitchen_table
       # Initial administrator, created at first start (the password is not changed afterwards).
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: change-me-admin
@@ -42,7 +42,7 @@ services:
       # SMTP_PORT: 587
       # SMTP_USER: user
       # SMTP_PASSWORD: secret
-      # SMTP_FROM: money@example.com
+      # SMTP_FROM: kitchen-table@example.com
       LOG_LEVEL: info
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1']

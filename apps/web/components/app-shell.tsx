@@ -2,10 +2,10 @@
 
 import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useMe } from '../lib/queries';
 import { MainNav } from './main-nav';
-import { Sheet } from './ui/sheet';
+import { TransactionEditorProvider, useTransactionEditor } from './transaction-editor';
 import { TopBar } from './top-bar';
 import { UserPreferences } from './user-preferences';
 
@@ -13,7 +13,6 @@ import { UserPreferences } from './user-preferences';
 export function AppShell({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const { data: me } = useMe();
-  const [adding, setAdding] = useState(false);
 
   // A 401 on /me redirects to /login (see query-client); until then show nothing.
   if (!me) {
@@ -21,22 +20,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <>
+    <TransactionEditorProvider>
       <UserPreferences />
       <TopBar />
       <MainNav />
       <main className="px-3 pb-24 pt-16 md:pl-56 md:pr-4 md:pb-6">{children}</main>
-      <button
-        type="button"
-        aria-label={t('transaction.add')}
-        onClick={() => setAdding(true)}
-        className="fixed bottom-20 right-4 z-30 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90 md:bottom-6 md:right-6"
-      >
-        <Plus className="size-6" />
-      </button>
-      <Sheet open={adding} onOpenChange={setAdding} title={t('transaction.add')}>
-        {null}
-      </Sheet>
-    </>
+      <AddButton />
+    </TransactionEditorProvider>
+  );
+}
+
+function AddButton() {
+  const t = useTranslations('transaction');
+  const open = useTransactionEditor();
+  return (
+    <button
+      type="button"
+      aria-label={t('add')}
+      onClick={() => open()}
+      className="fixed bottom-20 right-4 z-30 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90 md:bottom-6 md:right-6"
+    >
+      <Plus className="size-6" />
+    </button>
   );
 }

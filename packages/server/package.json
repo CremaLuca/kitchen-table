@@ -1,5 +1,5 @@
 {
-  "name": "@money/server",
+  "name": "@kitchen-table/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
   "dependencies": {
     "@better-auth/api-key": "^1.7.12",
     "@hono/zod-openapi": "^1.6.3",
-    "@money/domain": "workspace:*",
+    "@kitchen-table/domain": "workspace:*",
     "better-auth": "^1.7.12",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.13",

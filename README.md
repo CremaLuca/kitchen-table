@@ -1,8 +1,8 @@
-# Expense tracker
+# Kitchen table
 
-Self-hosted, multi-user, multi-currency expense tracker. Product behavior: [expense-tracker.md](expense-tracker.md), decisions: [PRODUCT_SPEC.md](PRODUCT_SPEC.md), build plan: [plans/1-starting-plan.md](plans/1-starting-plan.md).
+Self-hosted, multi-user, multi-currency expense tracker. Product behavior: [kitchen-table.md](kitchen-table.md), decisions: [PRODUCT_SPEC.md](PRODUCT_SPEC.md), build plan: [plans/1-starting-plan.md](plans/1-starting-plan.md).
 
-Status: backend (domain, server, REST API, generated client) is implemented; the web UI is a placeholder.
+Status: backend (domain, server, REST API, generated client) and the v1 web UI (calendar, budget, statistics, accounts, search, settings, admin) are implemented. Recurrence, groups, sharing, notifications and offline sync are not.
 
 ## Layout
 
@@ -11,7 +11,7 @@ Status: backend (domain, server, REST API, generated client) is implemented; the
 | `packages/domain`     | Pure TypeScript rules: money, conversion, balances, budgets, ...     |
 | `packages/server`     | Drizzle schema, services, Better Auth, Hono REST API                 |
 | `packages/api-client` | Typed client generated from `openapi.json`                           |
-| `apps/web`            | Next.js shell; mounts the Hono app at `/api`, talks to it via client |
+| `apps/web`            | Next.js UI (client-rendered, PWA manifest); mounts the Hono app at `/api` |
 
 Lint rules enforce the imports between these layers.
 
@@ -39,7 +39,8 @@ The OpenAPI document is committed as [openapi.json](openapi.json) and served at 
 
 ```sh
 pnpm install
-pnpm check            # lint, typecheck, tests, OpenAPI drift check
+pnpm check            # lint, typecheck, tests (incl. web component tests), OpenAPI drift check
+pnpm e2e              # builds the web app, then Playwright flows against a PGlite socket server
 pnpm openapi:generate # after changing routes or schemas; commit openapi.json
 pnpm db:generate      # after changing the Drizzle schema; commit packages/server/drizzle
 pnpm db:migrate       # needs DATABASE_URL
@@ -47,6 +48,8 @@ pnpm hooks:install    # optional pre-push hook that runs pnpm check
 ```
 
 Server tests start one Postgres container per run (Testcontainers, needs Docker) with one database per test file. Set `TEST_DATABASE_URL` to use an existing server instead. Without either, they fall back to in-process PGlite. `packages/server/scripts/pglite-server.ts` serves PGlite over the Postgres protocol for running the app without Docker.
+
+`pnpm e2e` needs a Chromium: run `pnpm exec playwright install chromium`, or set `PW_CHANNEL=msedge` (or `chrome`) to use an installed browser. It is not part of `pnpm check` or the pre-push hook.
 
 ## Configuration
 

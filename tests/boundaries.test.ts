@@ -16,13 +16,13 @@ describe('layer boundaries', () => {
     expect(
       await violations(
         'apps/web/app/page.tsx',
-        `import { getRuntime } from '@money/server';\nexport const x = getRuntime;`,
+        `import { getRuntime } from '@kitchen-table/server';\nexport const x = getRuntime;`,
       ),
     ).toHaveLength(1);
     expect(
       await violations(
         'apps/web/app/page.tsx',
-        `import { money } from '@money/domain';\nexport const x = money;`,
+        `import { money } from '@kitchen-table/domain';\nexport const x = money;`,
       ),
     ).toEqual([]);
     expect(
@@ -37,13 +37,13 @@ describe('layer boundaries', () => {
     expect(
       await violations(
         'apps/web/app/page.tsx',
-        `import { createApiClient } from '@money/api-client';\nexport const x = createApiClient;`,
+        `import { createApiClient } from '@kitchen-table/api-client';\nexport const x = createApiClient;`,
       ),
     ).toEqual([]);
   });
 
   it('the catch-all route and instrumentation hook are the only exceptions', async () => {
-    const code = `import { getRuntime } from '@money/server';\nexport const x = getRuntime;`;
+    const code = `import { getRuntime } from '@kitchen-table/server';\nexport const x = getRuntime;`;
     expect(await violations('apps/web/app/api/[[...route]]/route.ts', code)).toEqual([]);
     expect(await violations('apps/web/instrumentation.ts', code)).toEqual([]);
     expect(await violations('apps/web/app/api/other/page.ts', code)).toHaveLength(1);
@@ -53,7 +53,7 @@ describe('layer boundaries', () => {
     expect(
       await violations(
         'packages/domain/src/x.ts',
-        `import { x } from '@money/server';\nexport { x };`,
+        `import { x } from '@kitchen-table/server';\nexport { x };`,
       ),
     ).toHaveLength(1);
     expect(
@@ -74,13 +74,13 @@ describe('layer boundaries', () => {
     expect(
       await violations(
         'packages/server/src/x.ts',
-        `import { y } from '@money/domain';\nexport { y };`,
+        `import { y } from '@kitchen-table/domain';\nexport { y };`,
       ),
     ).toEqual([]);
     expect(
       await violations(
         'packages/server/src/x.ts',
-        `import { y } from '@money/api-client';\nexport { y };`,
+        `import { y } from '@kitchen-table/api-client';\nexport { y };`,
       ),
     ).toHaveLength(1);
     expect(
@@ -95,7 +95,7 @@ describe('layer boundaries', () => {
     expect(
       await violations(
         'packages/api-client/src/x.ts',
-        `import { y } from '@money/domain';\nexport { y };`,
+        `import { y } from '@kitchen-table/domain';\nexport { y };`,
       ),
     ).toHaveLength(1);
   });

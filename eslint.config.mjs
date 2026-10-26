@@ -73,7 +73,7 @@ export default tseslint.config(
     rules: {
       ...restrict(
         {
-          group: ['@money/*', '**/packages/*'],
+          group: ['@kitchen-table/*', '**/packages/*'],
           message: 'packages/domain imports nothing from the workspace.',
         },
         pure,
@@ -85,8 +85,13 @@ export default tseslint.config(
     files: ['packages/server/src/**/*.ts'],
     rules: restrict(
       {
-        group: ['@money/api-client', '@money/api-client/*', '@money/web', '@money/web/*'],
-        message: 'packages/server may import only @money/domain.',
+        group: [
+          '@kitchen-table/api-client',
+          '@kitchen-table/api-client/*',
+          '@kitchen-table/web',
+          '@kitchen-table/web/*',
+        ],
+        message: 'packages/server may import only @kitchen-table/domain.',
       },
       {
         group: ['next', 'next/*', 'react', 'react/*', 'react-dom'],
@@ -97,7 +102,7 @@ export default tseslint.config(
   {
     files: ['packages/api-client/src/**/*.ts'],
     rules: restrict({
-      group: ['@money/*', '**/packages/*'],
+      group: ['@kitchen-table/*', '**/packages/*'],
       message: 'packages/api-client imports nothing from the workspace.',
     }),
   },
@@ -105,8 +110,8 @@ export default tseslint.config(
     files: ['apps/web/**/*.{ts,tsx}'],
     ignores: ['apps/web/app/api/**/route.ts', 'apps/web/instrumentation.ts'],
     rules: restrict({
-      group: ['@money/server', '@money/server/*', '**/packages/server/**'],
-      message: 'apps/web may not import @money/server; use @money/api-client.',
+      group: ['@kitchen-table/server', '@kitchen-table/server/*', '**/packages/server/**'],
+      message: 'apps/web may not import @kitchen-table/server; use @kitchen-table/api-client.',
     }),
   },
   {

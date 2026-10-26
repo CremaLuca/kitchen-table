@@ -1,0 +1,377 @@
+'use client';
+
+import { useMutation } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import { useState, type FormEvent } from 'react';
+import type { LocalDate } from '@kitchen-table/domain';
+import { api, newId, unwrap } from '../lib/api';
+import { syncConversion, type ConversionField, type ConversionState } from '../lib/conversion';
+import { fromZonedInput, inputForDay, todayIn, toZonedInput } from '../lib/datetime';
+import { useErrorText } from '../lib/hooks';
+import { useAccounts, useCurrencies, useInvalidateData, useSettings } from '../lib/queries';
+import type { Transaction, TransactionInput, TransactionType } from '../lib/types';
+import { cn } from '../lib/utils';
+import { AmountInput } from './amount-input';
+import { AutocompleteInput, TagInput } from './autocomplete-input';
+import { CategoryPicker } from './category-picker';
+import { CurrencySelect, useCurrencyPrecision } from './money';
+import { Button } from './ui/button';
+import { ErrorText, Field, Textarea } from './ui/field';
+import { Input, Select } from './ui/input';
+
+const TYPES = ['expense', 'earning', 'transfer', 'conversion'] as const;
+
+export interface FormDefaults {
+  date?: LocalDate;
+  accountId?: string;
+  type?: TransactionType;
+}
+
+interface Props {
+  transaction?: Transaction | undefined;
+  defaults?: FormDefaults | undefined;
+  onDone: () => void;
+}
+
+/** Add/edit form for every transaction type; the caller makes sure settings and reference data are loaded. */
+export function TransactionForm({ transaction, defaults, onDone }: Props) {
+  const t = useTranslations('transaction');
+  const tc = useTranslations('common');
+  const errorText = useErrorText();
+  const invalidate = useInvalidateData();
+  const timeZone = useSettings().data?.timezone ?? 'UTC';
+  const accounts = useAccounts().data ?? [];
+  const currencies = useCurrencies().data ?? [];
+  const precisionOf = useCurrencyPrecision();
+
+  const [id] = useState(() => transaction?.id ?? newId());
+  const visible = accounts.filter((a) => !a.hidden || a.id === transaction?.accountId);
+  const firstAccount = visible.find((a) => a.id === defaults?.accountId) ?? visible[0];
+
+  const [type, setType] = useState<TransactionType>(
+    transaction?.type ?? defaults?.type ?? 'expense',
+  );
+  const [accountId, setAccountId] = useState(transaction?.accountId ?? firstAccount?.id ?? '');
+  const [currency, setCurrency] = useState(
+    transaction?.currency ?? firstAccount?.defaultCurrency ?? currencies[0]?.code ?? '',
+  );
+  const [amount, setAmount] = useState<bigint | null>(
+    transaction ? BigInt(transaction.amount) : null,
+  );
+  const [when, setWhen] = useState(
+    transaction
+      ? toZonedInput(new Date(transaction.occurredAt), timeZone)
+      : inputForDay(defaults?.date ?? todayIn(timeZone), timeZone),
+  );
+  const [initialWhen] = useState(when);
+  const [name, setName] = useState(transaction?.name ?? '');
+  const [notes, setNotes] = useState(transaction?.notes ?? '');
+  const [tags, setTags] = useState<string[]>(transaction?.tags ?? []);
+  const [categoryId, setCategoryId] = useState(transaction?.categoryId ?? '');
+  const [destinationAccountId, setDestinationAccountId] = useState(
+    transaction?.destinationAccountId ?? '',
+  );
+  const [fee, setFee] = useState<bigint | null>(transaction?.fee ? BigInt(transaction.fee) : null);
+  const [destinationCurrency, setDestinationCurrency] = useState(
+    transaction?.destinationCurrency ?? currencies.find((c) => c.code !== currency)?.code ?? '',
+  );
+  const [conversion, setConversion] = useState<ConversionState>({
+    amount: transaction ? BigInt(transaction.amount) : null,
+    rate: transaction?.rate ?? '',
+    destination: transaction?.destinationAmount ? BigInt(transaction.destinationAmount) : null,
+  });
+  const [adjustMode, setAdjustMode] = useState<'difference' | 'target'>('difference');
+  const [target, setTarget] = useState<bigint | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const precision = precisionOf(currency);
+  const destPrecision = precisionOf(destinationCurrency);
+
+  const edit = (field: ConversionField, next: Partial<ConversionState>) =>
+    setConversion((prev) => syncConversion(field, { ...prev, ...next }, precision, destPrecision));
+
+  const changeType = (next: TransactionType) => {
+    setType(next);
+    if (next === 'conversion') edit('amount', { amount });
+  };
+
+  const changeAmount = (v: bigint | null) => {
+    setAmount(v);
+    if (type === 'conversion') edit('amount', { amount: v });
+  };
+
+  const changeCurrency = (code: string, which: 'source' | 'destination') => {
+    if (which === 'source') {
+      setCurrency(code);
+      setConversion((prev) => syncConversion('amount', prev, precisionOf(code), destPrecision));
+    } else {
+      setDestinationCurrency(code);
+      setConversion((prev) => syncConversion('amount', prev, precision, precisionOf(code)));
+    }
+  };
+
+  const changeAccount = (accountIdNext: string) => {
+    setAccountId(accountIdNext);
+    const account = accounts.find((a) => a.id === accountIdNext);
+    if (account) changeCurrency(account.defaultCurrency, 'source');
+  };
+
+  const valid = (() => {
+    if (!accountId || !currency || !when) return false;
+    switch (type) {
+      case 'expense':
+      case 'earning':
+        return amount !== null && amount > 0n;
+      case 'transfer':
+        return (
+          amount !== null &&
+          amount > 0n &&
+          destinationAccountId !== '' &&
+          destinationAccountId !== accountId
+        );
+      case 'conversion':
+        return (
+          amount !== null &&
+          amount > 0n &&
+          destinationCurrency !== '' &&
+          destinationCurrency !== currency &&
+          conversion.destination !== null &&
+          conversion.destination > 0n
+        );
+      case 'adjustment':
+        return adjustMode === 'target' ? target !== null : amount !== null && amount !== 0n;
+    }
+  })();
+
+  // An untouched date keeps its exact instant: "now" for a new transaction, so balance adjustments
+  // see everything entered before; the stored value for an edit, which would lose its seconds.
+  const occurredAt = (): string => {
+    if (when === initialWhen) {
+      if (transaction) return transaction.occurredAt;
+      if (!defaults?.date || defaults.date === todayIn(timeZone)) return new Date().toISOString();
+    }
+    return fromZonedInput(when, timeZone).toISOString();
+  };
+
+  const buildInput = (): TransactionInput => {
+    const base = {
+      accountId,
+      occurredAt: occurredAt(),
+      currency,
+      name: name.trim() || null,
+      notes: notes.trim() || null,
+      tags,
+      ...(transaction ? { updatedAt: transaction.updatedAt } : {}),
+    };
+    switch (type) {
+      case 'expense':
+      case 'earning':
+        return { ...base, type, amount: String(amount), categoryId: categoryId || null };
+      case 'transfer':
+        return {
+          ...base,
+          type,
+          amount: String(amount),
+          destinationAccountId,
+          ...(fee ? { fee: String(fee) } : {}),
+        };
+      case 'conversion':
+        return {
+          ...base,
+          type,
+          amount: String(amount),
+          destinationCurrency,
+          destinationAmount: String(conversion.destination),
+        };
+      case 'adjustment':
+        return adjustMode === 'target'
+          ? { ...base, type, targetBalance: String(target) }
+          : { ...base, type, amount: String(amount) };
+    }
+  };
+
+  const save = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.PUT('/api/v1/transactions/{id}', { params: { path: { id } }, body: buildInput() }),
+      ),
+    onSuccess: async () => {
+      await invalidate();
+      onDone();
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: () => unwrap(api.DELETE('/api/v1/transactions/{id}', { params: { path: { id } } })),
+    onSuccess: async () => {
+      await invalidate();
+      onDone();
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (valid) save.mutate();
+  };
+
+  const isAdjustment = type === 'adjustment';
+  const money = type === 'expense' || type === 'earning' ? type : null;
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3">
+      {isAdjustment ? (
+        <p className="text-sm font-medium">{t('type.adjustment')}</p>
+      ) : (
+        <div role="tablist" aria-label={t('type.label')} className="grid grid-cols-4 gap-1">
+          {TYPES.map((tp) => (
+            <button
+              key={tp}
+              type="button"
+              role="tab"
+              aria-selected={type === tp}
+              onClick={() => changeType(tp)}
+              className={cn(
+                'rounded-md border border-border px-1 py-2 text-xs font-medium',
+                type === tp && 'border-primary bg-primary text-primary-foreground',
+              )}
+            >
+              {t(`type.${tp}`)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <Field label={t('account')}>
+        <Select value={accountId} onChange={(e) => changeAccount(e.target.value)}>
+          {visible.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+
+      {type === 'transfer' && (
+        <Field label={t('destinationAccount')}>
+          <Select
+            value={destinationAccountId}
+            onChange={(e) => setDestinationAccountId(e.target.value)}
+          >
+            <option value="" />
+            {visible
+              .filter((a) => a.id !== accountId)
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+          </Select>
+        </Field>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={isAdjustment && adjustMode === 'target' ? t('targetBalance') : t('amount')}>
+          {isAdjustment && adjustMode === 'target' ? (
+            <AmountInput value={target} onChange={setTarget} precision={precision} allowNegative />
+          ) : (
+            <AmountInput
+              value={amount}
+              onChange={changeAmount}
+              precision={precision}
+              allowNegative={isAdjustment}
+            />
+          )}
+        </Field>
+        <Field label={t('currency')}>
+          <CurrencySelect value={currency} onChange={(c) => changeCurrency(c, 'source')} />
+        </Field>
+      </div>
+
+      {isAdjustment && (
+        <Field label={t('adjustMode.label')}>
+          <Select
+            value={adjustMode}
+            onChange={(e) => setAdjustMode(e.target.value as 'difference' | 'target')}
+          >
+            <option value="difference">{t('adjustMode.difference')}</option>
+            <option value="target">{t('adjustMode.target')}</option>
+          </Select>
+        </Field>
+      )}
+
+      {type === 'transfer' && (
+        <Field label={t('fee')}>
+          <AmountInput value={fee} onChange={setFee} precision={precision} />
+        </Field>
+      )}
+
+      {type === 'conversion' && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('destinationAmount')}>
+              <AmountInput
+                value={conversion.destination}
+                precision={destPrecision}
+                onChange={(v) => edit('destination', { destination: v })}
+              />
+            </Field>
+            <Field label={t('destinationCurrency')}>
+              <CurrencySelect
+                value={destinationCurrency}
+                onChange={(c) => changeCurrency(c, 'destination')}
+              />
+            </Field>
+          </div>
+          <Field label={t('rate')}>
+            <Input
+              inputMode="decimal"
+              autoComplete="off"
+              value={conversion.rate}
+              onChange={(e) => {
+                if (/^[\d.,]*$/.test(e.target.value)) edit('rate', { rate: e.target.value });
+              }}
+            />
+          </Field>
+        </>
+      )}
+
+      {money && <CategoryPicker kind={money} value={categoryId} onChange={setCategoryId} />}
+
+      <Field label={t('date')}>
+        <Input
+          type="datetime-local"
+          required
+          value={when}
+          onChange={(e) => setWhen(e.target.value)}
+        />
+      </Field>
+      <Field label={t('name')}>
+        <AutocompleteInput kind="name" value={name} onChange={setName} maxLength={200} />
+      </Field>
+      <Field label={t('tags')}>
+        <TagInput value={tags} onChange={setTags} />
+      </Field>
+      <Field label={t('notes')}>
+        <Textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
+      </Field>
+
+      <ErrorText message={errorText(save.error ?? remove.error)} />
+
+      <div className="flex gap-2">
+        {transaction &&
+          (confirmDelete ? (
+            <Button variant="outline" onClick={() => remove.mutate()} disabled={remove.isPending}>
+              {t('deleteConfirm')}
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => setConfirmDelete(true)}>
+              {tc('delete')}
+            </Button>
+          ))}
+        <Button type="submit" className="ml-auto" disabled={!valid || save.isPending}>
+          {tc('save')}
+        </Button>
+      </div>
+    </form>
+  );
+}

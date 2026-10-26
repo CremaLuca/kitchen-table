@@ -1,6 +1,6 @@
-# Expense tracker
+# Kitchen table
 
-Expense tracker is a web-based self-hosted multi-user application to track multi-currency monetary expenses, budgets and assets; it is intended for household finance tracking for single users, couples and families. Expected at most 5 users per instance, median of 1.
+Kitchen table is a web-based self-hosted multi-user application to track multi-currency monetary expenses, budgets and assets; it is intended for household finance tracking for single users, couples and families. Expected at most 5 users per instance, median of 1.
 
 ## Accounts
 

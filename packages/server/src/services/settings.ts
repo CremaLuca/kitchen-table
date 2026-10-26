@@ -1,4 +1,4 @@
-import { isValidTimeZone } from '@money/domain';
+import { isValidTimeZone } from '@kitchen-table/domain';
 import { eq } from 'drizzle-orm';
 import type { AppConfig, LANGUAGES } from '../config';
 import type { Db } from '../db';

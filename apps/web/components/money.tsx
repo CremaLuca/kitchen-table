@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale } from 'next-intl';
 import { useCurrencies } from '../lib/queries';
 import { formatMoney } from '../lib/money';
 import { cn } from '../lib/utils';
@@ -17,18 +17,20 @@ export function CurrencySelect({
   onChange,
   id,
   className,
+  'aria-label': ariaLabel,
 }: {
   value: string;
   onChange: (code: string) => void;
   id?: string;
   className?: string;
+  /** Needed only outside a labelled `Field`. */
+  'aria-label'?: string;
 }) {
-  const t = useTranslations('money');
   const { data } = useCurrencies();
   return (
     <Select
       id={id}
-      aria-label={t('currency')}
+      aria-label={ariaLabel}
       className={className}
       value={value}
       onChange={(e) => onChange(e.target.value)}

@@ -8,7 +8,7 @@ import {
   type BudgetRow,
   type LocalDate,
   type Periodicity,
-} from '@money/domain';
+} from '@kitchen-table/domain';
 import { and, eq } from 'drizzle-orm';
 import { assertCan, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite } from '../concurrency';

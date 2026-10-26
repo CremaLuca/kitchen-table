@@ -1,4 +1,4 @@
-import { formatAmount, parseAmount } from '@money/domain';
+import { formatAmount, parseAmount } from '@kitchen-table/domain';
 
 /** Locale-grouped amount with its currency code, exact for any size and precision. */
 export function formatMoney(
@@ -38,4 +38,12 @@ export function isAmountPrefix(text: string, precision: number, allowNegative: b
   const hasSeparator = /[.,]/.test(text);
   if (hasSeparator && precision === 0) return false;
   return (m[3] ?? '').length <= precision;
+}
+
+/** Short form for tight spaces (calendar cells), e.g. "1.2K". */
+export function formatCompact(minor: bigint | string, precision: number, locale: string): string {
+  const major = Number(formatAmount(BigInt(minor), precision));
+  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(
+    major,
+  );
 }

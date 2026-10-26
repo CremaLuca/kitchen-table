@@ -1,4 +1,4 @@
-import { parseMinorUnits } from '@money/domain';
+import { parseMinorUnits } from '@kitchen-table/domain';
 import { listAccounts, upsertAccount, deleteAccount } from '../../services/accounts';
 import { deleteCategory, listCategories, upsertCategory } from '../../services/categories';
 import { deleteCurrency, listCurrencies, upsertCurrency } from '../../services/currencies';

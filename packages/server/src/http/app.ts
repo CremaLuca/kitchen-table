@@ -114,7 +114,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
 export const openApiConfig = {
   openapi: '3.1.0' as const,
   info: {
-    title: 'Expense tracker API',
+    title: 'Kitchen table API',
     version: '1.0.0',
     description:
       'Amounts are integer strings in minor units plus a currency code. Timestamps are ISO 8601 with offset.',

@@ -1,0 +1,28 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import {
+  ExportSection,
+  PasswordSection,
+  SessionSection,
+} from '../../../components/settings/account';
+import { ApiKeysSection } from '../../../components/settings/api-keys';
+import { CategoriesSection } from '../../../components/settings/categories';
+import { CurrenciesSection } from '../../../components/settings/currencies';
+import { ProfileSection } from '../../../components/settings/profile';
+
+export default function SettingsPage() {
+  const t = useTranslations('settings');
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+      <h1 className="text-xl font-semibold">{t('title')}</h1>
+      <ProfileSection />
+      <PasswordSection />
+      <CategoriesSection />
+      <CurrenciesSection />
+      <ApiKeysSection />
+      <ExportSection />
+      <SessionSection />
+    </div>
+  );
+}

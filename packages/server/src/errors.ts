@@ -1,4 +1,4 @@
-import { DomainError } from '@money/domain';
+import { DomainError } from '@kitchen-table/domain';
 
 export class AppError extends Error {
   constructor(
