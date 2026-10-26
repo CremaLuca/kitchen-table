@@ -2068,6 +2068,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the manual order of sibling categories
+         * @description ids must list exactly the categories of one kind under one parent (or the top level), in the wanted order. Requires manage permission.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        ownerType?: "user" | "group";
+                        ownerId?: string;
+                        /** @enum {string} */
+                        kind: "expense" | "earning";
+                        /** Format: uuid */
+                        parentId?: string | null;
+                        ids: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Malformed request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. stale updatedAt or resource in use */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request is well-formed but violates a rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts": {
         parameters: {
             query?: never;
@@ -2339,6 +2443,8 @@ export interface paths {
                 query: {
                     kind: "name" | "tag" | "accountType";
                     q?: string;
+                    /** @description Comma-separated values to leave out; applies to `tag` only. */
+                    exclude?: string;
                     /** @description Comma-separated `user:<id>` / `group:<id>` to include. Omitted: everything you can read. Empty: only yourself. Owners you cannot read are ignored. */
                     owners?: string;
                 };
@@ -5482,6 +5588,8 @@ export interface components {
             name: string;
             /** Format: uuid */
             parentId: string | null;
+            /** @description Position among siblings */
+            sortOrder: number;
             /** @description System categories (Fees) cannot be edited or deleted */
             system: boolean;
             capabilities: components["schemas"]["Capabilities"];

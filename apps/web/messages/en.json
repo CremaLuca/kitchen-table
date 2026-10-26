@@ -228,6 +228,13 @@
     "categoryName": "Category name",
     "rename": "Rename",
     "deleteCategory": "Delete category",
+    "deleteCategoryTitle": "Delete this category?",
+    "deleteCategoryBody": "“{name}” will be deleted permanently.",
+    "deleteCategoryConfirm": "Delete",
+    "moveCategoryUp": "Move up",
+    "moveCategoryDown": "Move down",
+    "dragCategory": "Drag to reorder",
+    "reorderFailed": "Could not save the new order. Try again.",
     "categoryKind": "Kind",
     "parentCategory": "Parent category",
     "noParent": "None (top level)",
@@ -357,6 +364,9 @@
     "submit": "Log in",
     "invalid": "Wrong username or password",
     "throttled": "Too many attempts. Wait a few seconds and try again."
+  },
+  "autocomplete": {
+    "suggestions": "Suggestions"
   },
   "money": {
     "amount": "Amount",

@@ -125,6 +125,38 @@ describe('suggestions', () => {
     expect((await s.get('/api/v1/suggestions?kind=other')).status).toBe(400);
   });
 
+  it('caps names at 10, lists top results for empty q and excludes tags', async () => {
+    const s = await t.newUser('sugglimit');
+    const acc = '44444444-4444-4444-8444-444444444444';
+    await s.put(`/api/v1/accounts/${acc}`, {
+      name: 'Wallet',
+      type: 'cash',
+      defaultCurrency: 'EUR',
+    });
+    for (let i = 0; i < 12; i++) {
+      await s.put(
+        `/api/v1/transactions/00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`,
+        {
+          type: 'expense',
+          accountId: acc,
+          currency: 'EUR',
+          amount: '100',
+          occurredAt: '2026-10-20T10:00:00Z',
+          name: `Shop ${String(i).padStart(2, '0')}`,
+          tags: i === 0 ? ['alpha', 'beta', 'gamma'] : [],
+        },
+      );
+    }
+    const names = (await s.get('/api/v1/suggestions?kind=name')).body as string[];
+    expect(names).toHaveLength(10);
+    expect((await s.get('/api/v1/suggestions?kind=name&q=')).body).toEqual(names);
+
+    expect((await s.get('/api/v1/suggestions?kind=tag')).body).toEqual(['alpha', 'beta', 'gamma']);
+    expect((await s.get('/api/v1/suggestions?kind=tag&exclude=alpha,gamma')).body).toEqual([
+      'beta',
+    ]);
+  });
+
   it('stores built-in account types as keys and custom types as typed', async () => {
     const s = await t.newUser('types');
     const put = (id: string, type: string) =>

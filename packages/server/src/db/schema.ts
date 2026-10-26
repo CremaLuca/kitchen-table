@@ -194,6 +194,8 @@ export const categories = pgTable(
     parentId: uuid('parent_id').references((): AnyPgColumn => categories.id, {
       onDelete: 'restrict',
     }),
+    /** Manual position among siblings (same owner, kind and parent). */
+    sortOrder: integer('sort_order').notNull().default(0),
     /** Set for categories the owner cannot edit or delete (e.g. `fees`). */
     systemKey: text('system_key'),
     createdAt: createdAt(),

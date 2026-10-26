@@ -1,5 +1,5 @@
 import { ACCOUNT_TYPE_KEYS, localDateOf } from '@kitchen-table/domain';
-import { and, desc, eq, ilike, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNotNull, notInArray, sql } from 'drizzle-orm';
 import { ownerPredicate, type Actor } from '../authz';
 import type { ServiceContext } from '../context';
 import { tags, transactions } from '../db/schema';
@@ -9,7 +9,8 @@ import { getUserSettings } from './settings';
 
 export type SuggestionKind = 'name' | 'tag' | 'accountType';
 
-const LIMIT = 20;
+const LIMIT = 10;
+const ACCOUNT_TYPE_LIMIT = 20;
 
 const prefix = (q: string) => `${q.replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -19,6 +20,7 @@ export async function suggest(
   actor: Actor,
   kind: SuggestionKind,
   q = '',
+  exclude: string[] = [],
 ): Promise<string[]> {
   const needle = q.trim();
   switch (kind) {
@@ -52,6 +54,7 @@ export async function suggest(
           and(
             ownerPredicate(tags, actor, 'write'),
             needle ? ilike(tags.name, prefix(needle)) : undefined,
+            exclude.length > 0 ? notInArray(tags.name, exclude) : undefined,
           ),
         )
         .orderBy(tags.name)
@@ -69,7 +72,7 @@ export async function suggest(
         seen.add(key);
         out.push(v);
       }
-      return out.slice(0, LIMIT);
+      return out.slice(0, ACCOUNT_TYPE_LIMIT);
     }
   }
 }

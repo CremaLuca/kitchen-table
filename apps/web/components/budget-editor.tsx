@@ -113,11 +113,9 @@ function EditorForm({
   const [clientError, setClientError] = useState<string | null>(null);
 
   const nameOf = (id: string) => categories.find((x) => x.id === id)?.name ?? '';
-  const parents = categories
-    .filter((c) => !c.parentId)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const parents = categories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder);
   const childrenOf = (id: string) =>
-    categories.filter((c) => c.parentId === id).sort((a, b) => a.name.localeCompare(b.name));
+    categories.filter((c) => c.parentId === id).sort((a, b) => a.sortOrder - b.sortOrder);
 
   const patch = (key: number, next: Partial<Item>) =>
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...next } : i)));

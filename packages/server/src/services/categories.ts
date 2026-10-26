@@ -1,7 +1,8 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { assertCan, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite, sameValues } from '../concurrency';
 import type { ServiceContext } from '../context';
+import type { Db } from '../db';
 import { categories, repetitions, transactions, type CategoryKind } from '../db/schema';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors';
 import { readableCategories } from './visibility';
@@ -20,7 +21,36 @@ export async function listCategories(ctx: ServiceContext, actor: Actor): Promise
     .select()
     .from(categories)
     .where(readableCategories(actor))
-    .orderBy(categories.kind, categories.name);
+    .orderBy(
+      categories.kind,
+      sql`(${categories.systemKey} is not null)`,
+      categories.sortOrder,
+      categories.name,
+      categories.id,
+    );
+}
+
+function siblingsOf(owner: OwnerRef, kind: CategoryKind, parentId: string | null) {
+  return and(
+    eq(categories.ownerType, owner.ownerType),
+    eq(categories.ownerId, owner.ownerId),
+    eq(categories.kind, kind),
+    parentId ? eq(categories.parentId, parentId) : isNull(categories.parentId),
+    isNull(categories.systemKey),
+  );
+}
+
+async function nextSortOrder(
+  db: Db,
+  owner: OwnerRef,
+  kind: CategoryKind,
+  parentId: string | null,
+): Promise<number> {
+  const [row] = await db
+    .select({ max: sql<number | null>`max(${categories.sortOrder})` })
+    .from(categories)
+    .where(siblingsOf(owner, kind, parentId));
+  return row?.max == null ? 0 : Number(row.max) + 1;
 }
 
 async function load(ctx: ServiceContext, id: string): Promise<CategoryRow | undefined> {
@@ -84,18 +114,86 @@ export async function upsertCategory(
   if (!existing) {
     const [row] = await ctx.db
       .insert(categories)
-      .values({ id, ownerType: owner.ownerType, ownerId: owner.ownerId, ...values })
+      .values({
+        id,
+        ownerType: owner.ownerType,
+        ownerId: owner.ownerId,
+        ...values,
+        sortOrder: await nextSortOrder(ctx.db, owner, input.kind, parentId),
+      })
       .returning();
     return row!;
   }
   if (resolveWrite(existing, input.updatedAt, sameValues(existing, values)) === 'replay')
     return existing;
+  const reparented = existing.parentId !== parentId;
   const [row] = await ctx.db
     .update(categories)
-    .set({ name: input.name, parentId, updatedAt: now })
+    .set({
+      name: input.name,
+      parentId,
+      updatedAt: now,
+      ...(reparented
+        ? { sortOrder: await nextSortOrder(ctx.db, existing, existing.kind, parentId) }
+        : {}),
+    })
     .where(eq(categories.id, id))
     .returning();
   return row!;
+}
+
+export interface ReorderInput {
+  kind: CategoryKind;
+  parentId?: string | null | undefined;
+  ids: string[];
+}
+
+/** Sets the manual order of one sibling group; `ids` must list exactly that group. */
+export async function reorderCategories(
+  ctx: ServiceContext,
+  actor: Actor,
+  owner: OwnerRef,
+  input: ReorderInput,
+): Promise<void> {
+  assertCan(actor, 'manage', owner);
+  const parentId = input.parentId ?? null;
+  if (parentId) {
+    const parent = await load(ctx, parentId);
+    if (
+      !parent ||
+      parent.ownerType !== owner.ownerType ||
+      parent.ownerId !== owner.ownerId ||
+      parent.kind !== input.kind
+    ) {
+      throw new ValidationError('invalid_parent', 'Parent category not found');
+    }
+  }
+  const { ids } = input;
+  if (new Set(ids).size !== ids.length) {
+    throw new ValidationError('invalid_order', 'Duplicate categories in order');
+  }
+  await ctx.db.transaction(async (tx) => {
+    const siblings = await tx
+      .select({ id: categories.id, sortOrder: categories.sortOrder })
+      .from(categories)
+      .where(siblingsOf(owner, input.kind, parentId));
+    const known = new Set(siblings.map((s) => s.id));
+    if (known.size !== ids.length || !ids.every((id) => known.has(id))) {
+      throw new ValidationError(
+        'invalid_order',
+        'The order must list exactly the sibling categories',
+      );
+    }
+    const current = new Map(siblings.map((s) => [s.id, s.sortOrder]));
+    const now = ctx.now();
+    for (const [index, id] of ids.entries()) {
+      if (current.get(id) === index) continue;
+      await tx
+        .update(categories)
+        .set({ sortOrder: index, updatedAt: now })
+        .where(eq(categories.id, id));
+    }
+  });
 }
 
 export async function deleteCategory(ctx: ServiceContext, actor: Actor, id: string): Promise<void> {

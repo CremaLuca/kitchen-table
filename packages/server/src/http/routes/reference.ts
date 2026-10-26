@@ -1,7 +1,12 @@
 import { parseMinorUnits } from '@kitchen-table/domain';
 import { narrowActor, parseOwnerFilter, resolveOwner } from '../../authz';
 import { listAccounts, upsertAccount, deleteAccount } from '../../services/accounts';
-import { deleteCategory, listCategories, upsertCategory } from '../../services/categories';
+import {
+  deleteCategory,
+  listCategories,
+  reorderCategories,
+  upsertCategory,
+} from '../../services/categories';
 import { deleteCurrency, listCurrencies, upsertCurrency } from '../../services/currencies';
 import { suggest } from '../../services/suggestions';
 import type { AppDeps } from '../../context';
@@ -182,6 +187,40 @@ export function registerReference(app: App, deps: AppDeps): void {
 
   app.openapi(
     route({
+      method: 'post',
+      path: '/api/v1/categories/reorder',
+      tags: ['Categories'],
+      security,
+      summary: 'Set the manual order of sibling categories',
+      description:
+        'ids must list exactly the categories of one kind under one parent (or the top level), in the wanted order. Requires manage permission.',
+      request: {
+        body: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.object({
+                ...OwnerInput,
+                kind: z.enum(['expense', 'earning']),
+                parentId: Uuid.nullish(),
+                ids: z.array(Uuid).max(500),
+              }),
+            },
+          },
+        },
+      },
+      responses: { 204: noContent, ...writeErrors },
+    }),
+    async (c) => {
+      const actor = c.get('actor');
+      const body = c.req.valid('json');
+      await reorderCategories(deps, actor, resolveOwner(actor, body), body);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    route({
       method: 'delete',
       path: '/api/v1/categories/{id}',
       tags: ['Categories'],
@@ -299,15 +338,27 @@ export function registerReference(app: App, deps: AppDeps): void {
         query: z.object({
           kind: z.enum(['name', 'tag', 'accountType']),
           q: z.string().max(100).optional(),
+          exclude: z
+            .string()
+            .max(2000)
+            .optional()
+            .describe('Comma-separated values to leave out; applies to `tag` only.'),
           ...OwnersQuery,
         }),
       },
       responses: { 200: json(z.array(z.string()), 'Matching values'), ...authErrors },
     }),
     async (c) => {
-      const { kind, q, owners } = c.req.valid('query');
+      const { kind, q, exclude, owners } = c.req.valid('query');
+      const excluded = exclude ? exclude.split(',').filter(Boolean) : [];
       return c.json(
-        await suggest(deps, narrowActor(c.get('actor'), parseOwnerFilter(owners)), kind, q),
+        await suggest(
+          deps,
+          narrowActor(c.get('actor'), parseOwnerFilter(owners)),
+          kind,
+          q,
+          excluded,
+        ),
         200,
       );
     },

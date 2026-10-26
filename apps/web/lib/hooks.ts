@@ -1,16 +1,39 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApiError } from './api';
 
-export function useDebounced<T>(value: T, ms = 200): T {
-  const [debounced, setDebounced] = useState(value);
+const KEYBOARD_MIN_SHRINK = 120;
+const KEYBOARD_CLOSED_TOLERANCE = 40;
+
+/**
+ * Calls `onDismiss` once the on-screen keyboard closes while `active`. Android Back closes the
+ * keyboard without blurring the field, so blur alone is not enough. No-op without a shrinking
+ * `visualViewport` (desktop).
+ */
+export function useKeyboardDismissed(active: boolean, onDismiss: () => void) {
+  const callback = useRef(onDismiss);
   useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
+    callback.current = onDismiss;
+  });
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!active || !vv) return;
+    let baseline = vv.height;
+    let lowest = vv.height;
+    const onResize = () => {
+      const h = vv.height;
+      baseline = Math.max(baseline, h);
+      lowest = Math.min(lowest, h);
+      if (baseline - lowest <= KEYBOARD_MIN_SHRINK) return;
+      if (baseline - h < KEYBOARD_CLOSED_TOLERANCE || h - lowest > KEYBOARD_MIN_SHRINK) {
+        callback.current();
+      }
+    };
+    vv.addEventListener('resize', onResize);
+    return () => vv.removeEventListener('resize', onResize);
+  }, [active]);
 }
 
 /** Server error details as ICU values; only plain strings are used. */

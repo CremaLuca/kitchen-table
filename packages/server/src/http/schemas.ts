@@ -102,6 +102,7 @@ export const CategorySchema = z
     kind: z.enum(['expense', 'earning']),
     name: z.string(),
     parentId: Uuid.nullable(),
+    sortOrder: z.number().int().openapi({ description: 'Position among siblings' }),
     system: z
       .boolean()
       .openapi({ description: 'System categories (Fees) cannot be edited or deleted' }),

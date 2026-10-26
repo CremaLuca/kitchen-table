@@ -37,6 +37,7 @@ const category = (
     kind: 'expense',
     name,
     parentId: null,
+    sortOrder: 0,
     system: false,
     capabilities: { write: true, manage: true },
     updatedAt: settings.updatedAt,

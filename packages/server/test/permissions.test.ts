@@ -184,6 +184,29 @@ const crossUser: Record<string, () => Promise<void>> = {
       (await alice.get('/api/v1/categories')).body.find((c: any) => c.id === fx.category).name,
     ).toBe('Alice only');
   },
+  'POST /api/v1/categories/reorder': async () => {
+    const aliceOrder = (await alice.get('/api/v1/categories')).body
+      .filter(
+        (c: any) => c.ownerId === alice.userId && c.kind === 'expense' && !c.parentId && !c.system,
+      )
+      .map((c: any) => c.id);
+    denied(
+      await bob.post('/api/v1/categories/reorder', {
+        ownerType: 'user',
+        ownerId: alice.userId,
+        kind: 'expense',
+        ids: [...aliceOrder].reverse(),
+      }),
+    );
+    expect(
+      (await alice.get('/api/v1/categories')).body
+        .filter(
+          (c: any) =>
+            c.ownerId === alice.userId && c.kind === 'expense' && !c.parentId && !c.system,
+        )
+        .map((c: any) => c.id),
+    ).toEqual(aliceOrder);
+  },
   'DELETE /api/v1/categories/{id}': async () => {
     denied(await bob.delete(`/api/v1/categories/${fx.category}`));
     expect(

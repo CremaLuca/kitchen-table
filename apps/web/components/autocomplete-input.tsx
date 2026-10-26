@@ -1,10 +1,19 @@
 'use client';
 
-import { useId, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useDebounced } from '../lib/hooks';
+import { useKeyboardDismissed } from '../lib/hooks';
 import { useSuggestions } from '../lib/queries';
+import { cn } from '../lib/utils';
 import { Input } from './ui/input';
 
 type Kind = 'name' | 'tag';
@@ -13,6 +22,10 @@ interface AutocompleteProps {
   kind: Kind;
   value: string;
   onChange: (value: string) => void;
+  /** Called with a picked suggestion instead of `onChange`; the popup then stays open. */
+  onPick?: (value: string) => void;
+  /** Suggestions to leave out (tags only). */
+  exclude?: string[];
   id?: string;
   maxLength?: number;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
@@ -20,26 +33,144 @@ interface AutocompleteProps {
   placeholder?: string;
 }
 
-/** Text input with suggestions from `/suggestions` in a native datalist. */
-export function AutocompleteInput({ kind, value, onChange, ...rest }: AutocompleteProps) {
+const POPUP_MARGIN = 8;
+const POPUP_MIN_HEIGHT = 96;
+
+/**
+ * Text input with a suggestion popup above it (the on-screen keyboard covers the space below).
+ * Suggestions refresh on every keystroke.
+ */
+export function AutocompleteInput({
+  kind,
+  value,
+  onChange,
+  onPick,
+  exclude,
+  onKeyDown,
+  onBlur,
+  ...rest
+}: AutocompleteProps) {
+  const t = useTranslations('autocomplete');
   const listId = useId();
-  const q = useDebounced(value);
-  const { data } = useSuggestions(kind, q);
+  const optionId = (i: number) => `${listId}-${i}`;
+  const input = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [maxHeight, setMaxHeight] = useState<number>();
+  const items = useSuggestions(kind, value, exclude);
+  const visible = open && items.length > 0;
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setActive(-1);
+  }, []);
+  useKeyboardDismissed(open, close);
+
+  // Keep the popup inside the visible area above the field.
+  const measure = useCallback(() => {
+    const el = input.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top - (window.visualViewport?.offsetTop ?? 0);
+    setMaxHeight(Math.max(POPUP_MIN_HEIGHT, top - POPUP_MARGIN));
+  }, []);
+  useLayoutEffect(() => {
+    if (visible) measure();
+  }, [visible, measure]);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!visible || !vv) return;
+    vv.addEventListener('resize', measure);
+    vv.addEventListener('scroll', measure);
+    return () => {
+      vv.removeEventListener('resize', measure);
+      vv.removeEventListener('scroll', measure);
+    };
+  }, [visible, measure]);
+
+  const pick = (s: string) => {
+    setActive(-1);
+    if (onPick) {
+      onPick(s);
+    } else {
+      onChange(s);
+      close();
+    }
+    input.current?.focus();
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const last = items.length - 1;
+    // The first item sits next to the input, so ArrowUp walks further up the list.
+    if (e.key === 'ArrowUp' && items.length > 0) {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => (i >= last ? 0 : i + 1));
+    } else if (e.key === 'ArrowDown' && items.length > 0) {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => (i <= 0 ? last : i - 1));
+    } else if (e.key === 'Enter' && visible && active >= 0 && items[active] !== undefined) {
+      e.preventDefault();
+      pick(items[active]);
+    } else if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      close();
+    } else {
+      onKeyDown?.(e);
+    }
+  };
+
   return (
-    <>
+    <div className="relative">
       <Input
         {...rest}
-        list={listId}
+        ref={input}
+        role="combobox"
+        aria-expanded={visible}
+        aria-controls={visible ? listId : undefined}
+        aria-autocomplete="list"
+        aria-activedescendant={visible && active >= 0 ? optionId(active) : undefined}
         autoComplete="off"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+          setActive(-1);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => {
+          close();
+          onBlur?.();
+        }}
+        onKeyDown={handleKeyDown}
       />
-      <datalist id={listId}>
-        {(data ?? []).map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
-    </>
+      {visible && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={t('suggestions')}
+          style={{ maxHeight }}
+          className="absolute inset-x-0 bottom-full z-50 mb-1 flex flex-col-reverse overflow-y-auto rounded-lg border border-border bg-background py-1 shadow-lg"
+        >
+          {items.map((s, i) => (
+            <li
+              key={s}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(s)}
+              className={cn(
+                'cursor-pointer truncate px-3 py-2 text-sm hover:bg-muted',
+                i === active && 'bg-muted',
+              )}
+            >
+              {s}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -87,6 +218,8 @@ export function TagInput({
         kind="tag"
         id={id}
         value={draft}
+        exclude={value}
+        onPick={add}
         maxLength={50}
         placeholder={t('tagsHint')}
         onChange={(v) => (v.endsWith(',') ? add(v) : setDraft(v))}

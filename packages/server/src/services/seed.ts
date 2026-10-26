@@ -31,13 +31,19 @@ export async function seedOwner(
 
   const rows: (typeof categories.$inferInsert)[] = [];
   const addTree = (kind: 'expense' | 'earning', seeds: readonly CategorySeed[]) => {
-    for (const seed of seeds) {
+    seeds.forEach((seed, index) => {
       const id = crypto.randomUUID();
-      rows.push({ id, ...owner, kind, name: seed.name[language] });
-      for (const child of seed.children ?? []) {
-        rows.push({ ...owner, kind, name: child.name[language], parentId: id });
-      }
-    }
+      rows.push({ id, ...owner, kind, name: seed.name[language], sortOrder: index });
+      (seed.children ?? []).forEach((child, childIndex) => {
+        rows.push({
+          ...owner,
+          kind,
+          name: child.name[language],
+          parentId: id,
+          sortOrder: childIndex,
+        });
+      });
+    });
   };
   addTree('expense', EXPENSE_CATEGORY_SEEDS);
   addTree('earning', EARNING_CATEGORY_SEEDS);

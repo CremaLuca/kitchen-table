@@ -1,19 +1,115 @@
 'use client';
 
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { useMutation } from '@tanstack/react-query';
-import { Pencil, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, Pencil, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, newId, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
-import { useCategories, useInvalidateData } from '../../lib/queries';
+import { useCategories, useInvalidateData, useReorderCategories } from '../../lib/queries';
 import type { Category, OwnerRef } from '../../lib/types';
+import { cn } from '../../lib/utils';
 import { sameOwner } from '../money';
 import { OwnerSelect, useOwnerChoice } from '../owner-select';
 import { Button } from '../ui/button';
+import { ConfirmDialog } from '../ui/confirm-dialog';
 import { ErrorText, Field } from '../ui/field';
 import { Input, Select } from '../ui/input';
 import { Section } from './profile';
+
+const KIND_TEXT = { expense: 'text-expense', earning: 'text-earning' } as const;
+const KIND_BORDER = { expense: 'border-expense', earning: 'border-earning' } as const;
+
+function SortableItem({
+  id,
+  handleLabel,
+  showHandle,
+  children,
+}: {
+  id: string;
+  handleLabel: string;
+  showHandle: boolean;
+  children: (handle: ReactNode) => ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+  const handle = showHandle ? (
+    <button
+      type="button"
+      ref={setActivatorNodeRef}
+      aria-label={handleLabel}
+      className="inline-flex size-10 cursor-grab touch-none items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      {...attributes}
+      {...listeners}
+    >
+      <GripVertical className="size-4" />
+    </button>
+  ) : null;
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={isDragging ? 'relative z-10 bg-background shadow-md' : undefined}
+    >
+      {children(handle)}
+    </li>
+  );
+}
+
+function SortableList({
+  ids,
+  onReorder,
+  children,
+  className,
+}: {
+  ids: string[];
+  onReorder: (ids: string[]) => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    onReorder(arrayMove(ids, from, to));
+  };
+  return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        <ul className={className}>{children}</ul>
+      </SortableContext>
+    </DndContext>
+  );
+}
 
 export function CategoriesSection() {
   const t = useTranslations('settings');
@@ -27,6 +123,7 @@ export function CategoriesSection() {
   const [editing, setEditing] = useState<{ id: string; name: string; parentId: string } | null>(
     null,
   );
+  const [deleting, setDeleting] = useState<Category | null>(null);
 
   const write = useMutation({
     mutationFn: (c: {
@@ -58,6 +155,15 @@ export function CategoriesSection() {
     onSuccess: invalidate,
   });
 
+  const reorder = useReorderCategories();
+  const saveOrder = (k: Category['kind'], parent: string | null, ids: string[]) =>
+    reorder.mutate({
+      kind: k,
+      parentId: parent,
+      ids,
+      owner: current && { ownerType: current.ownerType, ownerId: current.ownerId },
+    });
+
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (!current) return;
@@ -87,70 +193,141 @@ export function CategoriesSection() {
     );
   };
 
-  const row = (c: Category, indent: boolean) => (
-    <li key={c.id} className={indent ? 'ml-6' : ''}>
-      {editing?.id === c.id ? (
-        <form
-          className="flex gap-2 py-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            rename(c);
-          }}
-        >
-          <Input
-            aria-label={t('categoryName')}
-            value={editing.name}
-            onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-          />
-          {/* A category with sub-categories cannot itself get a parent. */}
-          {!categories.some((x) => x.parentId === c.id) && (
-            <Select
-              aria-label={t('parentCategory')}
-              value={editing.parentId}
-              onChange={(e) => setEditing({ ...editing, parentId: e.target.value })}
-            >
-              <option value="">{t('noParent')}</option>
-              {categories
-                .filter((x) => x.kind === c.kind && !x.parentId && !x.system && x.id !== c.id)
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-            </Select>
-          )}
-          <Button type="submit">{t('rename')}</Button>
-        </form>
-      ) : (
-        <div className="flex items-center justify-between py-1 text-sm">
-          <span>{c.name}</span>
-          {!c.system && (c.capabilities.write || c.capabilities.manage) && (
-            <span className="flex">
-              {c.capabilities.write && (
+  const siblingsOf = (c: Category) =>
+    categories.filter((x) => x.kind === c.kind && x.parentId === c.parentId && !x.system);
+
+  const move = (c: Category, delta: -1 | 1) => {
+    const ids = siblingsOf(c).map((x) => x.id);
+    const from = ids.indexOf(c.id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    saveOrder(c.kind, c.parentId, arrayMove(ids, from, to));
+  };
+
+  const content = (c: Category, handle: ReactNode) =>
+    editing?.id === c.id ? (
+      <form
+        className="flex gap-2 py-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          rename(c);
+        }}
+      >
+        <Input
+          aria-label={t('categoryName')}
+          value={editing.name}
+          onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+        />
+        {/* A category with sub-categories cannot itself get a parent. */}
+        {!categories.some((x) => x.parentId === c.id) && (
+          <Select
+            aria-label={t('parentCategory')}
+            value={editing.parentId}
+            onChange={(e) => setEditing({ ...editing, parentId: e.target.value })}
+          >
+            <option value="">{t('noParent')}</option>
+            {categories
+              .filter((x) => x.kind === c.kind && !x.parentId && !x.system && x.id !== c.id)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+          </Select>
+        )}
+        <Button type="submit">{t('rename')}</Button>
+      </form>
+    ) : (
+      <div
+        data-kind={c.kind}
+        className={cn(
+          'flex items-center justify-between border-l-4 pl-2 text-sm',
+          KIND_BORDER[c.kind],
+        )}
+      >
+        <span className="flex items-center">
+          {handle}
+          <span className={cn('font-medium', KIND_TEXT[c.kind])}>{c.name}</span>
+        </span>
+        {!c.system && (c.capabilities.write || c.capabilities.manage) && (
+          <span className="flex">
+            {c.capabilities.manage && (
+              <>
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={t('rename')}
-                  onClick={() => setEditing({ id: c.id, name: c.name, parentId: c.parentId ?? '' })}
+                  aria-label={t('moveCategoryUp')}
+                  disabled={siblingsOf(c)[0]?.id === c.id}
+                  onClick={() => move(c, -1)}
                 >
-                  <Pencil className="size-4" />
+                  <ChevronUp className="size-4" />
                 </Button>
-              )}
-              {c.capabilities.manage && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={t('deleteCategory')}
-                  onClick={() => remove.mutate(c.id)}
+                  aria-label={t('moveCategoryDown')}
+                  disabled={siblingsOf(c).at(-1)?.id === c.id}
+                  onClick={() => move(c, 1)}
                 >
-                  <X className="size-4" />
+                  <ChevronDown className="size-4" />
                 </Button>
-              )}
-            </span>
-          )}
-        </div>
+              </>
+            )}
+            {c.capabilities.write && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('rename')}
+                onClick={() => setEditing({ id: c.id, name: c.name, parentId: c.parentId ?? '' })}
+              >
+                <Pencil className="size-4" />
+              </Button>
+            )}
+            {c.capabilities.manage && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('deleteCategory')}
+                onClick={() => setDeleting(c)}
+              >
+                <X className="size-4" />
+              </Button>
+            )}
+          </span>
+        )}
+      </div>
+    );
+
+  const item = (c: Category, extra?: ReactNode) => (
+    <SortableItem
+      key={c.id}
+      id={c.id}
+      handleLabel={t('dragCategory')}
+      showHandle={c.capabilities.manage && editing?.id !== c.id}
+    >
+      {(handle) => (
+        <>
+          {content(c, handle)}
+          {extra}
+        </>
       )}
-    </li>
+    </SortableItem>
+  );
+
+  const list = (
+    items: Category[],
+    k: Category['kind'],
+    parent: string | null,
+    extra?: (c: Category) => ReactNode,
+    className?: string,
+  ) => (
+    <SortableList
+      ids={items.map((c) => c.id)}
+      onReorder={(ids) => saveOrder(k, parent, ids)}
+      {...(className ? { className } : {})}
+    >
+      {items.map((c) => item(c, extra?.(c)))}
+    </SortableList>
   );
 
   return (
@@ -158,19 +335,30 @@ export function CategoriesSection() {
       {owners.length > 1 && current && (
         <OwnerSelect owners={owners} value={current} onChange={choose} />
       )}
-      {(['expense', 'earning'] as const).map((k) => (
-        <div key={k}>
-          <h3 className="text-sm font-medium text-muted-foreground">{t(`kind.${k}`)}</h3>
-          <ul>
-            {categories
-              .filter((c) => c.kind === k && !c.parentId)
-              .flatMap((parent) => [
-                row(parent, false),
-                ...categories.filter((c) => c.parentId === parent.id).map((c) => row(c, true)),
-              ])}
-          </ul>
-        </div>
-      ))}
+      {(['expense', 'earning'] as const).map((k) => {
+        const tops = categories.filter((c) => c.kind === k && !c.parentId);
+        return (
+          <div key={k}>
+            <h3 className={cn('text-sm font-medium', KIND_TEXT[k])}>{t(`kind.${k}`)}</h3>
+            {list(
+              tops.filter((c) => !c.system),
+              k,
+              null,
+              (parent) => {
+                const kids = categories.filter((c) => c.parentId === parent.id);
+                return kids.length > 0 ? list(kids, k, parent.id, undefined, 'ml-6') : null;
+              },
+            )}
+            <ul>
+              {tops
+                .filter((c) => c.system)
+                .map((c) => (
+                  <li key={c.id}>{content(c, null)}</li>
+                ))}
+            </ul>
+          </div>
+        );
+      })}
       <form onSubmit={add} className="grid grid-cols-2 gap-3">
         <Field label={t('categoryKind')}>
           <Select
@@ -201,6 +389,7 @@ export function CategoriesSection() {
         </Field>
         <div className="col-span-2 flex flex-col gap-2">
           <ErrorText message={errorText(write.error ?? remove.error)} />
+          <ErrorText message={reorder.isError ? t('reorderFailed') : null} />
           <Button
             type="submit"
             disabled={write.isPending || !current?.capabilities.write}
@@ -210,6 +399,19 @@ export function CategoriesSection() {
           </Button>
         </div>
       </form>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={t('deleteCategoryTitle')}
+        description={t('deleteCategoryBody', { name: deleting?.name ?? '' })}
+        confirmLabel={t('deleteCategoryConfirm')}
+        pending={remove.isPending}
+        onConfirm={() => {
+          if (deleting) remove.mutate(deleting.id, { onSettled: () => setDeleting(null) });
+        }}
+      />
     </Section>
   );
 }

@@ -8,24 +8,31 @@ import { keys } from '../lib/queries';
 import type { Category } from '../lib/types';
 import { renderApp, settings } from './render';
 
-const category = (id: string, name: string, parentId: string | null = null): Category => ({
+const category = (
+  id: string,
+  name: string,
+  parentId: string | null = null,
+  sortOrder = 0,
+): Category => ({
   id,
   ownerType: 'user',
   ownerId: 'u1',
   kind: 'expense',
   name,
   parentId,
+  sortOrder,
   system: false,
   capabilities: { write: true, manage: true },
   updatedAt: settings.updatedAt,
 });
 
+// API order: custom sortOrder, not alphabetical
 const seed = (client: QueryClient) =>
   client.setQueryData(keys.categories, [
-    category('food', 'Food'),
-    category('groceries', 'Groceries', 'food'),
-    category('eating-out', 'Eating out', 'food'),
-    category('fun', 'Fun'),
+    category('fun', 'Fun', null, 0),
+    category('food', 'Food', null, 1),
+    category('groceries', 'Groceries', 'food', 0),
+    category('eating-out', 'Eating out', 'food', 1),
   ]);
 
 function Harness({ initial = '' }: { initial?: string }) {
@@ -44,10 +51,10 @@ describe('category picker', () => {
     const options = within(screen.getByLabelText('Category')).getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual([
       'None',
+      'Fun',
       'Food',
       'Food › Groceries',
       'Food › Eating out',
-      'Fun',
     ]);
   });
 

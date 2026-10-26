@@ -1,9 +1,10 @@
 'use client';
 
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { ApiError, api, unwrap } from './api';
 import { useOwnerFilter } from './owner-filter-context';
-import type { OwnerRef } from './types';
+import type { Category, OwnerRef } from './types';
 
 /** Query keys. Account-data keys live under "data" so one call refetches them all after a write. */
 export const keys = {
@@ -67,6 +68,49 @@ export const useAccounts = () =>
 
 export const useCategories = () =>
   useQuery({ queryKey: keys.categories, queryFn: () => unwrap(api.GET('/api/v1/categories')) });
+
+export interface ReorderCategories {
+  kind: Category['kind'];
+  parentId: string | null;
+  ids: string[];
+  owner?: OwnerRef | undefined;
+}
+
+/** Saves a sibling order; the cache follows at once and rolls back when the server refuses. */
+export function useReorderCategories() {
+  const client = useQueryClient();
+  const invalidate = useInvalidateData();
+  return useMutation({
+    mutationFn: (v: ReorderCategories) =>
+      unwrap(
+        api.POST('/api/v1/categories/reorder', {
+          body: { ...ownerQuery(v.owner), kind: v.kind, parentId: v.parentId, ids: v.ids },
+        }),
+      ),
+    onMutate: async (v) => {
+      await client.cancelQueries({ queryKey: keys.categories });
+      const previous = client.getQueryData<Category[]>(keys.categories);
+      client.setQueryData<Category[]>(keys.categories, (list) => {
+        if (!list) return list;
+        const position = new Map(v.ids.map((id, i) => [id, i]));
+        const next = list.map((c) =>
+          position.has(c.id) ? { ...c, sortOrder: position.get(c.id)! } : c,
+        );
+        return next.sort(
+          (a, b) =>
+            a.kind.localeCompare(b.kind) ||
+            Number(a.system) - Number(b.system) ||
+            a.sortOrder - b.sortOrder,
+        );
+      });
+      return { previous };
+    },
+    onError: (_error, _v, context) => {
+      if (context?.previous) client.setQueryData(keys.categories, context.previous);
+    },
+    onSettled: invalidate,
+  });
+}
 
 export const useCalendar = (month: string) => {
   const { param, ready } = useOwnerFilter();
@@ -210,12 +254,24 @@ export const useSearch = (q: string) => {
 export const useShares = () =>
   useQuery({ queryKey: keys.shares, queryFn: () => unwrap(api.GET('/api/v1/shares')) });
 
-export const useSuggestions = (kind: 'name' | 'tag', q: string) =>
-  useQuery({
-    queryKey: ['data', 'suggestions', kind, q],
-    queryFn: () => unwrap(api.GET('/api/v1/suggestions', { params: { query: { kind, q } } })),
+/** Suggestions for `q`; the previous list stays until the next arrives, and survives errors. */
+export function useSuggestions(kind: 'name' | 'tag', q: string, exclude: string[] = []): string[] {
+  const joined = exclude.join(',');
+  const { data } = useQuery({
+    queryKey: ['data', 'suggestions', kind, q, joined],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/suggestions', {
+          params: { query: { kind, q, ...(joined ? { exclude: joined } : {}) } },
+        }),
+      ),
     staleTime: 60_000,
+    placeholderData: (prev) => prev,
   });
+  const last = useRef<string[]>([]);
+  if (data) last.current = data;
+  return data ?? last.current;
+}
 
 /** Call after any write to account data (transactions, accounts, budgets, categories). */
 export function useInvalidateData() {

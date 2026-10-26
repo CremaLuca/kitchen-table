@@ -14,13 +14,19 @@ import { keys } from '../lib/queries';
 import type { Category } from '../lib/types';
 import { owners, renderApp, settings } from './render';
 
-const category = (id: string, name: string, parentId: string | null = null): Category => ({
+const category = (
+  id: string,
+  name: string,
+  parentId: string | null = null,
+  sortOrder = 0,
+): Category => ({
   id,
   ownerType: 'user',
   ownerId: 'u1',
   kind: 'expense',
   name,
   parentId,
+  sortOrder,
   system: false,
   capabilities: { write: true, manage: true },
   updatedAt: settings.updatedAt,
@@ -28,10 +34,10 @@ const category = (id: string, name: string, parentId: string | null = null): Cat
 
 const seed = (client: QueryClient) =>
   client.setQueryData(keys.categories, [
-    category('food', 'Food'),
-    category('groceries', 'Groceries', 'food'),
-    category('eating-out', 'Eating out', 'food'),
-    category('fun', 'Fun'),
+    category('food', 'Food', null, 1),
+    category('eating-out', 'Eating out', 'food', 1),
+    category('groceries', 'Groceries', 'food', 0),
+    category('fun', 'Fun', null, 0),
   ]);
 
 beforeEach(() => {
@@ -55,9 +61,9 @@ describe('budget editor', () => {
     const user = await open();
     const options = (el: HTMLElement) =>
       Array.from(el.querySelectorAll('option')).map((o) => o.textContent);
-    expect(options(screen.getByLabelText('Category'))).toEqual(['Total', 'Food', 'Fun']);
+    expect(options(screen.getByLabelText('Category'))).toEqual(['Total', 'Fun', 'Food']);
     await user.click(screen.getByRole('button', { name: 'Add sub-category' }));
-    expect(options(screen.getByLabelText('Sub-category'))).toEqual(['Eating out', 'Groceries']);
+    expect(options(screen.getByLabelText('Sub-category'))).toEqual(['Groceries', 'Eating out']);
   });
 
   it('saves sub-categories as flat items in the parent currency', async () => {
@@ -67,7 +73,7 @@ describe('budget editor', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(put.mock.calls[0]![1].body.items).toEqual([
       { categoryId: 'food', currency: 'EUR', amount: '30000' },
-      { categoryId: 'eating-out', currency: 'EUR', amount: '12000' },
+      { categoryId: 'groceries', currency: 'EUR', amount: '12000' },
     ]);
   });
 

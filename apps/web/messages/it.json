@@ -228,6 +228,13 @@
     "categoryName": "Nome della categoria",
     "rename": "Rinomina",
     "deleteCategory": "Elimina categoria",
+    "deleteCategoryTitle": "Eliminare questa categoria?",
+    "deleteCategoryBody": "“{name}” verrà eliminata definitivamente.",
+    "deleteCategoryConfirm": "Elimina",
+    "moveCategoryUp": "Sposta su",
+    "moveCategoryDown": "Sposta giù",
+    "dragCategory": "Trascina per riordinare",
+    "reorderFailed": "Impossibile salvare il nuovo ordine. Riprova.",
     "categoryKind": "Tipo",
     "parentCategory": "Categoria principale",
     "noParent": "Nessuna (primo livello)",
@@ -357,6 +364,9 @@
     "submit": "Accedi",
     "invalid": "Nome utente o password errati",
     "throttled": "Troppi tentativi. Attendi qualche secondo e riprova."
+  },
+  "autocomplete": {
+    "suggestions": "Suggerimenti"
   },
   "money": {
     "amount": "Importo",

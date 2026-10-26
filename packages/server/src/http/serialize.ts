@@ -44,6 +44,7 @@ export const serializeCategory = (
   kind: r.kind,
   name: r.name,
   parentId: r.parentId,
+  sortOrder: r.sortOrder,
   system: r.systemKey !== null,
   capabilities: capabilitiesOf(actor, r),
   updatedAt: iso(r.updatedAt),
