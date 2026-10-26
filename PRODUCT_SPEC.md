@@ -45,6 +45,18 @@ Out of scope for v1 (decided):
 - API uses per-user tokens, no rate limiting
 - Offline: create/edit transactions only; conflicts on group data resolved by last update
 - PWA features (install, offline, push) require HTTPS, provided by the user's reverse proxy
+- Transfer fees count as expenses (calendar sums, the all-categories budget, statistics under "Fees"); the system Fees category cannot be assigned by hand and is not part of any per-category budget
+- Transfers are deleted with either of their accounts; the other account's balance changes accordingly
+- Currencies are per owner (seeded from an ISO list); a currency's precision is locked once an account or transaction uses it, and a used currency cannot be deleted
+- A sub-category budget needs a budget for its parent category in the same currency and cannot exceed it
+- Categories keep their kind (expense or earning); a category with transactions or sub-categories cannot be deleted; only one level of sub-categories
+- Hidden accounts are excluded from calendar sums, budgets, statistics and search; they are included in the transaction list, export, balances and net worth
+- The app administrator manages users and defaults only and has no access to other users' financial data
+- Public sign-up does not exist: users join through an invite link or are created by the administrator
+- Search matches parent category names too; amounts are compared in major units by absolute value; dates are interpreted in the user's timezone
+- Existing transactions can only be changed with the `updatedAt` last read; repeating an identical request is accepted
+- Categories and currencies are seeded in the default language at user creation and are not retranslated when the user changes language
+- Users create API keys themselves (optional expiry); a revoked or expired key stops working immediately
 
 ## Decisions Log
 | Date | Decision | Alternatives | Rationale |
@@ -66,6 +78,19 @@ Out of scope for v1 (decided):
 | 2026-10-25 | Unbound invite links when no email | Require email | Email is optional |
 | 2026-10-25 | API tokens, no throttling | Sessions, rate limits | Internal/fair use |
 | 2026-10-25 | Implementation: Next.js full-stack, TypeScript only, PostgreSQL, single container | Next.js + NestJS/Fastify API; Django + DRF + React PWA | Team preference, one language, fits request-driven notifications; keep money rules in a shared domain layer used by UI and API |
+| 2026-10-26 | Backend-first: pure domain package, Hono REST API mounted in Next.js, UI only through the generated API client | UI calling services directly | Keeps the public API the single contract; rules testable without a database |
+| 2026-10-26 | Transfer fees are expenses in sums, budget total and statistics (as "Fees") | Exclude fees from sums | Fees are real money lost; the spec already lists them in statistics |
+| 2026-10-26 | Deleting an account also deletes its transfers | Keep the counterpart as an earning/expense | Matches "permanent delete"; simplest, documented in the API |
+| 2026-10-26 | Currencies per owner, precision locked once used | Instance-wide currencies, free precision edits | Per-owner customization (buoni pasto) without corrupting stored amounts |
+| 2026-10-26 | Sub-category budgets require a parent budget in the same currency | Allow orphan sub-category budgets | The "<= parent" rule needs a parent to compare against |
+| 2026-10-26 | Hidden accounts stay visible in the transaction list and export, hidden from sums, budgets, statistics, search | Hide everywhere except net worth | Hiding is about reporting; the data stays reachable and exportable |
+| 2026-10-26 | Admin has no access to other users' data | Admin sees everything | Privacy in households; admin only manages users and defaults |
+| 2026-10-26 | No public sign-up; invites expire (72 h default), are one-time, optionally bound to an email; admin can also create users directly | Open registration | Self-hosted, at most 5 users |
+| 2026-10-26 | Adjustments accept a signed difference or a target balance | Difference only | Reconciliation is naturally expressed as "balance should be X" |
+| 2026-10-26 | Optimistic concurrency on `updatedAt` for every PUT; identical retries succeed | Last write wins | Safe retries and lost-update protection for third-party clients |
+| 2026-10-26 | CSV export in major units; text cells starting with `= + - @` are prefixed with `'` | Raw minor units; unescaped cells | Readable in spreadsheets and safe against formula injection |
 
 ## Open Questions
 See the "Open questions" section in [expense-tracker.md](expense-tracker.md).
+
+Still open after the backend implementation: user deletion, password reset without email, group admin transfer, sharing revocation, per-type notification preferences, API versioning policy beyond the `/api/v1` prefix, backup/restore guidance, licensing, project name. Implementation status and remaining work: [plans/implementation-plan.md](plans/implementation-plan.md).

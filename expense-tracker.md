@@ -216,13 +216,13 @@ Notifications are not produced by a cron-worker but sent by the server when tran
 
 ## Open questions
 
-* Custom currency ownership (user, group, instance) and precision changes
-* Deleting an account that is part of transfers: what happens to the counterpart transactions
+* Custom currency ownership (user, group, instance) and precision changes: decided, per owner; precision is locked once used (see PRODUCT_SPEC.md)
+* Deleting an account that is part of transfers: decided, the transfers are deleted too and the other account's balance changes
 * Group/user invite link without email is not bound to anyone: first person to use it wins (limited validity mitigates)
 * Group admin transfer, user deletion and password reset without email
 * Sharing revocation and per-type notification preferences
-* API docs/versioning
-* Search keyword list (name, note, tag, type, account, category, amount, date, currency)
+* API docs/versioning: OpenAPI document under `/api/v1/openapi.json`; versioning policy still open
+* Search keyword list: decided (name, note, tag, type, account, category, amount, date, currency)
 * Sync details: client IDs, deletions, clock skew, conflicts on personal data
 * Backup/restore guidance, licensing, project name
 * Out of v1 by decision: CSV import, receipts, expense splitting, debt tracking

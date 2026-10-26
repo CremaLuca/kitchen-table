@@ -1,0 +1,55 @@
+# Example deployment: one app container + PostgreSQL. All configuration is through env vars below.
+# The app serves plain HTTP; put a reverse proxy with HTTPS in front for PWA install, offline mode
+# and push notifications (localhost is exempt).
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: money
+      POSTGRES_PASSWORD: change-me-db
+      POSTGRES_DB: money
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U money -d money']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+    environment:
+      DATABASE_URL: postgres://money:change-me-db@db:5432/money
+      # Initial administrator, created at first start (the password is not changed afterwards).
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: change-me-admin
+      # Language for new users and seeded categories: en or it.
+      DEFAULT_LANGUAGE: en
+      # Address users reach the app at, used in invite links and for origin checks.
+      PUBLIC_URL: http://localhost:3000
+      # At least 32 random characters, e.g. `openssl rand -base64 32`.
+      BETTER_AUTH_SECRET: change-me-to-a-long-random-secret-value
+      # AUTH_BASE_URL: http://localhost:3000   # defaults to PUBLIC_URL
+      # Optional SMTP (invite links are always shown in the admin response as well).
+      # SMTP_HOST: smtp.example.com
+      # SMTP_PORT: 587
+      # SMTP_USER: user
+      # SMTP_PASSWORD: secret
+      # SMTP_FROM: money@example.com
+      LOG_LEVEL: info
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+volumes:
+  db-data:
