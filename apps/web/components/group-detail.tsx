@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -167,7 +167,7 @@ function MembersSection({ group }: { group: Group }) {
                   aria-label={t('removeMember', { name: m.name })}
                   onClick={() => remove.mutate(m.userId)}
                 >
-                  <Trash2 className="size-4" />
+                  <X className="size-4" />
                 </Button>
               </>
             ) : (
@@ -277,7 +277,7 @@ function InvitesSection({ groupId }: { groupId: string }) {
                 aria-label={t('revokeInvite')}
                 onClick={() => revoke.mutate(i.id)}
               >
-                <Trash2 className="size-4" />
+                <X className="size-4" />
               </Button>
             )}
           </li>

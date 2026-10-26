@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Trash2 } from 'lucide-react';
+import { KeyRound, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api, unwrap } from '../../lib/api';
@@ -146,7 +146,7 @@ function UsersSection() {
                     aria-label={t('deleteUserOf', { name: u.name })}
                     onClick={() => setConfirming(u.id)}
                   >
-                    <Trash2 className="size-4" />
+                    <X className="size-4" />
                   </Button>
                 )}
               </>
@@ -264,7 +264,7 @@ function InvitesSection() {
                 aria-label={t('revoke')}
                 onClick={() => revoke.mutate(i.id)}
               >
-                <Trash2 className="size-4" />
+                <X className="size-4" />
               </Button>
             )}
           </li>

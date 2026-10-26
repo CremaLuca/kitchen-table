@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { api, unwrap } from '../../lib/api';
@@ -121,7 +121,7 @@ export function CurrenciesSection() {
                     aria-label={t('deleteCurrency')}
                     onClick={() => remove.mutate({ owner: c, code: c.code })}
                   >
-                    <Trash2 className="size-4" />
+                    <X className="size-4" />
                   </Button>
                 )}
               </span>

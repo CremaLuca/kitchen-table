@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { api, unwrap } from '../../lib/api';
@@ -78,7 +78,7 @@ export function ApiKeysSection() {
               aria-label={t('revoke')}
               onClick={() => revoke.mutate(k.id)}
             >
-              <Trash2 className="size-4" />
+              <X className="size-4" />
             </Button>
           </li>
         ))}

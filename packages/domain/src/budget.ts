@@ -53,12 +53,13 @@ export interface BudgetIssue {
     | 'invalid_amount'
     | 'unknown_category'
     | 'parent_budget_missing'
-    | 'sub_exceeds_parent';
+    | 'children_exceed_parent';
+  /** For `children_exceed_parent`: the parent category. */
   categoryId: string | null;
   currency: string;
 }
 
-/** A sub-category budget must have a parent budget in the same currency and not exceed it. */
+/** A sub-category budget needs a parent budget in the same currency; its siblings' sum must fit it. */
 export function validateBudgetItems(
   items: readonly BudgetItem[],
   categories: Iterable<CategoryNode>,
@@ -75,6 +76,7 @@ export function validateBudgetItems(
       issues.push({ code: 'duplicate_item', categoryId: it.categoryId, currency: it.currency });
     seen.set(k, it.amount);
   }
+  const childSums = new Map<string, bigint>();
   for (const it of items) {
     const issue = (code: BudgetIssue['code']) =>
       issues.push({ code, categoryId: it.categoryId, currency: it.currency });
@@ -88,7 +90,17 @@ export function validateBudgetItems(
     if (node.parentId) {
       const parent = seen.get(key(node.parentId, it.currency));
       if (parent === undefined) issue('parent_budget_missing');
-      else if (it.amount > parent) issue('sub_exceeds_parent');
+      else {
+        const k = key(node.parentId, it.currency);
+        childSums.set(k, (childSums.get(k) ?? 0n) + it.amount);
+      }
+    }
+  }
+  for (const [k, sum] of childSums) {
+    const parent = seen.get(k);
+    if (parent !== undefined && sum > parent) {
+      const [categoryId = '', currency = ''] = k.split('|');
+      issues.push({ code: 'children_exceed_parent', categoryId, currency });
     }
   }
   return issues;

@@ -65,7 +65,7 @@ describe('validateBudgetItems', () => {
     ).toEqual([]);
   });
 
-  it('flags sub > parent, missing parent, duplicates, bad amounts, unknown categories', () => {
+  it('flags children sum > parent, missing parent, duplicates, bad amounts, unknown categories', () => {
     const codes = (items: Parameters<typeof validateBudgetItems>[0]) =>
       validateBudgetItems(items, cats).map((i) => i.code);
     expect(
@@ -73,7 +73,17 @@ describe('validateBudgetItems', () => {
         { categoryId: 'food', currency: 'EUR', amount: 300n },
         { categoryId: 'groceries', currency: 'EUR', amount: 301n },
       ]),
-    ).toEqual(['sub_exceeds_parent']);
+    ).toEqual(['children_exceed_parent']);
+    expect(
+      validateBudgetItems(
+        [
+          { categoryId: 'food', currency: 'EUR', amount: 300n },
+          { categoryId: 'groceries', currency: 'EUR', amount: 100n },
+          { categoryId: 'dining', currency: 'EUR', amount: 201n },
+        ],
+        [...cats, { id: 'dining', parentId: 'food' }],
+      ),
+    ).toEqual([{ code: 'children_exceed_parent', categoryId: 'food', currency: 'EUR' }]);
     expect(codes([{ categoryId: 'groceries', currency: 'EUR', amount: 1n }])).toEqual([
       'parent_budget_missing',
     ]);

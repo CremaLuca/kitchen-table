@@ -2,6 +2,7 @@ import {
   budgetPeriod,
   budgetRows,
   endOfLocalDay,
+  formatAmount,
   localDateOf,
   startOfLocalDay,
   validateBudgetItems,
@@ -95,14 +96,41 @@ export async function putBudget(
     .from(categories)
     .where(and(eq(categories.ownerType, owner.ownerType), eq(categories.ownerId, owner.ownerId)));
   const expenseCats = cats.filter((c) => c.kind === 'expense' && !c.systemKey);
+  const precisions = await precisionsFor(ctx.db, owner);
   const issues = validateBudgetItems(
     input.items,
     expenseCats.map((c) => ({ id: c.id, parentId: c.parentId })),
   );
+  const first = issues[0];
+  if (first?.code === 'children_exceed_parent') {
+    const name = cats.find((c) => c.id === first.categoryId)?.name ?? '';
+    const children = new Set(cats.filter((c) => c.parentId === first.categoryId).map((c) => c.id));
+    const sum = input.items
+      .filter((i) => i.currency === first.currency && children.has(i.categoryId ?? ''))
+      .reduce((total, i) => total + i.amount, 0n);
+    const limit = input.items.find(
+      (i) => i.categoryId === first.categoryId && i.currency === first.currency,
+    )?.amount;
+    const fmt = (v: bigint | undefined) =>
+      `${formatAmount(v ?? 0n, precisions.get(first.currency) ?? 2)} ${first.currency}`;
+    throw new ValidationError(
+      'budget_children_exceed_parent',
+      `Sub-categories of ${name} exceed its budget`,
+      { issues, category: name, sum: fmt(sum), limit: fmt(limit), currency: first.currency },
+    );
+  }
+  if (first?.code === 'parent_budget_missing') {
+    const child = cats.find((c) => c.id === first.categoryId);
+    const parent = cats.find((c) => c.id === child?.parentId);
+    throw new ValidationError(
+      'budget_parent_missing',
+      `Set a budget for ${parent?.name ?? ''} before its sub-categories`,
+      { issues, category: parent?.name ?? '', child: child?.name ?? '', currency: first.currency },
+    );
+  }
   if (issues.length > 0)
     throw new ValidationError('invalid_budget', 'Invalid budget items', { issues });
 
-  const precisions = await precisionsFor(ctx.db, owner);
   const unknown = input.items.find((i) => !precisions.has(i.currency));
   if (unknown)
     throw new ValidationError('unknown_currency', `Unknown currency ${unknown.currency}`);

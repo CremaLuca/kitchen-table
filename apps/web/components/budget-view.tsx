@@ -153,6 +153,7 @@ function BudgetRow({
   onToggle?: () => void;
 }) {
   const t = useTranslations('budget');
+  const remaining = BigInt(row.remaining);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2 text-sm">
@@ -176,9 +177,15 @@ function BudgetRow({
         </span>
       </div>
       <BudgetBar fill={row.fill} status={row.status} label={name} />
-      <p className="text-xs text-muted-foreground">
-        {t('remaining')}: <Money amount={row.remaining} currency={row.currency} />
-      </p>
+      {remaining < 0n ? (
+        <p className="text-xs font-medium text-expense">
+          {t('exceeded')}: <Money amount={-remaining} currency={row.currency} />
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {t('remaining')}: <Money amount={row.remaining} currency={row.currency} />
+        </p>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { api, unwrap } from '../../lib/api';
@@ -111,7 +111,7 @@ export function SharingSection() {
               aria-label={t('stop', { name: s.name })}
               onClick={() => remove.mutate(s.userId)}
             >
-              <Trash2 className="size-4" />
+              <X className="size-4" />
             </Button>
           </li>
         ))}

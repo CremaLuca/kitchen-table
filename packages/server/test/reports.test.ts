@@ -111,9 +111,17 @@ describe('budget', () => {
       { categoryId: cat['Groceries'], currency: 'EUR', amount: '30001' },
     ]);
     expect(over.status).toBe(422);
-    expect(over.body.details.issues[0].code).toBe('sub_exceeds_parent');
+    expect(over.body.code).toBe('budget_children_exceed_parent');
+    expect(over.body.details).toMatchObject({
+      category: 'Food & drinks',
+      limit: '300.00 EUR',
+      sum: '300.01 EUR',
+    });
+    expect(over.body.details.issues[0].code).toBe('children_exceed_parent');
     const orphan = await budget([{ categoryId: cat['Groceries'], currency: 'EUR', amount: '100' }]);
     expect(orphan.status).toBe(422);
+    expect(orphan.body.code).toBe('budget_parent_missing');
+    expect(orphan.body.details.category).toBe('Food & drinks');
     expect(orphan.body.details.issues[0].code).toBe('parent_budget_missing');
   });
 
