@@ -24,7 +24,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - '3000:3000'
+      - '3928:3000'
     environment:
       DATABASE_URL: postgres://kitchen_table:change-me-db@db:5432/kitchen_table
       # Initial administrator, created at first start (the password is not changed afterwards).
@@ -33,7 +33,7 @@ services:
       # Language for new users and seeded categories: en or it.
       DEFAULT_LANGUAGE: en
       # Address users reach the app at, used in invite links and for origin checks.
-      PUBLIC_URL: http://localhost:3000
+      PUBLIC_URL: http://localhost:3928
       # At least 32 random characters, e.g. `openssl rand -base64 32`.
       BETTER_AUTH_SECRET: change-me-to-a-long-random-secret-value
       # AUTH_BASE_URL: http://localhost:3000   # defaults to PUBLIC_URL
