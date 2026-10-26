@@ -15,13 +15,15 @@ import {
   type Weekday,
 } from '@kitchen-table/domain';
 import { and, eq, gte, inArray, lt, or } from 'drizzle-orm';
-import { ownerPredicate, type Actor } from '../authz';
+import type { Actor } from '../authz';
 import type { ServiceContext } from '../context';
 import { categories, transactions } from '../db/schema';
 import { listAccounts, type AccountRow } from './accounts';
 import { ensureMaterialized, maxDate } from './recurrence';
 import { getUserSettings } from './settings';
 import { toRecord } from './transactions';
+import { readableCategories } from './visibility';
+import { currencyKeys, type CurrencyKeys } from './precision';
 
 export interface AccountScope {
   /** Every account the actor can read. */
@@ -59,20 +61,26 @@ export async function loadFlowRecords(
 export interface Amount {
   currency: string;
   amount: bigint;
+  /** Only set when visible owners disagree on the precision of this currency code. */
+  precision?: number;
 }
 
-export const toAmountList = (rec: Record<string, bigint>): Amount[] =>
+export const toAmountList = (rec: Record<string, bigint>, keys?: CurrencyKeys): Amount[] =>
   Object.entries(rec)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([currency, amount]) => ({ currency, amount }));
+    .map(([key, amount]) => ({ ...(keys ? keys.split(key) : { currency: key }), amount }));
+
+export interface BalanceRow {
+  currency: string;
+  precision?: number;
+  current: bigint;
+  projected: bigint;
+}
 
 export interface BalancesResult {
   asOf: LocalDate;
-  accounts: {
-    accountId: string;
-    balances: { currency: string; current: bigint; projected: bigint }[];
-  }[];
-  netWorth: { currency: string; current: bigint; projected: bigint }[];
+  accounts: { accountId: string; balances: BalanceRow[] }[];
+  netWorth: BalanceRow[];
 }
 
 /** Current balance counts transactions up to now; projected up to the end of `asOf` (user timezone). */
@@ -87,6 +95,7 @@ export async function getBalances(
   const projectedUpTo = new Date(endOfLocalDay(date, timezone).getTime() - 1);
   const { all } = await accountScope(ctx, actor);
   const ids = all.map((a) => a.id);
+  const keys = await currencyKeys(ctx, all);
   await ensureMaterialized(ctx, ids, timezone, maxDate(localDateOf(now, timezone), date));
 
   const rows =
@@ -104,21 +113,21 @@ export async function getBalances(
               eq(transactions.skipped, false),
             ),
           );
-  const records = rows.map(toRecord);
+  const records = keys.remap(rows.map(toRecord));
   const current = computeBalances(records, now);
   const projected = computeBalances(records, projectedUpTo);
   const idSet = new Set(ids);
 
-  const merge = (a?: Map<string, bigint>, b?: Map<string, bigint>, extra?: string) => {
-    const currencies = new Set([
-      ...(a?.keys() ?? []),
-      ...(b?.keys() ?? []),
-      ...(extra ? [extra] : []),
-    ]);
-    return [...currencies].sort().map((currency) => ({
-      currency,
-      current: a?.get(currency) ?? 0n,
-      projected: b?.get(currency) ?? 0n,
+  const merge = (
+    a: Map<string, bigint> | undefined,
+    b: Map<string, bigint> | undefined,
+    extra: string,
+  ): BalanceRow[] => {
+    const currencies = new Set([...(a?.keys() ?? []), ...(b?.keys() ?? []), extra]);
+    return [...currencies].sort().map((key) => ({
+      ...keys.split(key),
+      current: a?.get(key) ?? 0n,
+      projected: b?.get(key) ?? 0n,
     }));
   };
 
@@ -128,14 +137,14 @@ export async function getBalances(
     asOf: date,
     accounts: all.map((a) => ({
       accountId: a.id,
-      balances: merge(current.get(a.id), projected.get(a.id), a.defaultCurrency),
+      balances: merge(current.get(a.id), projected.get(a.id), keys.key(a.id, a.defaultCurrency)),
     })),
     netWorth: [...new Set([...Object.keys(nwCurrent), ...Object.keys(nwProjected)])]
       .sort()
-      .map((currency) => ({
-        currency,
-        current: nwCurrent[currency] ?? 0n,
-        projected: nwProjected[currency] ?? 0n,
+      .map((key) => ({
+        ...keys.split(key),
+        current: nwCurrent[key] ?? 0n,
+        projected: nwProjected[key] ?? 0n,
       })),
   };
 }
@@ -145,6 +154,7 @@ export interface CalendarResult extends Calendar {
   month: number;
   firstWeekday: Weekday;
   timezone: string;
+  keys: CurrencyKeys;
 }
 
 export async function getCalendar(
@@ -163,10 +173,13 @@ export async function getCalendar(
     settings.timezone,
     to,
   );
-  const txs = await loadFlowRecords(
-    ctx,
-    active.map((a) => a.id),
-    { from: startOfLocalDay(from, settings.timezone), to: endOfLocalDay(to, settings.timezone) },
+  const keys = await currencyKeys(ctx, active);
+  const txs = keys.remap(
+    await loadFlowRecords(
+      ctx,
+      active.map((a) => a.id),
+      { from: startOfLocalDay(from, settings.timezone), to: endOfLocalDay(to, settings.timezone) },
+    ),
   );
   const cal = buildCalendar({
     txs,
@@ -176,11 +189,13 @@ export async function getCalendar(
     timeZone: settings.timezone,
     now: ctx.now(),
   });
-  return { ...cal, year, month, firstWeekday, timezone: settings.timezone };
+  return { ...cal, year, month, firstWeekday, timezone: settings.timezone, keys };
 }
 
 export interface StatisticsResult {
   currency: string;
+  /** Only set when visible owners disagree on the precision of `currency`. */
+  precision?: number;
   from: LocalDate;
   to: LocalDate;
   stats: Statistics;
@@ -191,7 +206,12 @@ export interface StatisticsResult {
 export async function getStatistics(
   ctx: ServiceContext,
   actor: Actor,
-  input: { currency: string; from?: LocalDate | undefined; to?: LocalDate | undefined },
+  input: {
+    currency: string;
+    precision?: number | undefined;
+    from?: LocalDate | undefined;
+    to?: LocalDate | undefined;
+  },
 ): Promise<StatisticsResult> {
   const { timezone } = await getUserSettings(ctx.db, actor.userId);
   const today = localDateOf(ctx.now(), timezone);
@@ -204,22 +224,26 @@ export async function getStatistics(
     timezone,
     to,
   );
-  const txs = await loadFlowRecords(
-    ctx,
-    active.map((a) => a.id),
-    { from: startOfLocalDay(from, timezone), to: endOfLocalDay(to, timezone) },
+  const keys = await currencyKeys(ctx, active);
+  const txs = keys.remap(
+    await loadFlowRecords(
+      ctx,
+      active.map((a) => a.id),
+      { from: startOfLocalDay(from, timezone), to: endOfLocalDay(to, timezone) },
+    ),
   );
-  const cats = await ctx.db.select().from(categories).where(ownerPredicate(categories, actor));
+  const cats = await ctx.db.select().from(categories).where(readableCategories(actor));
+  const key = keys.keyOfCode(input.currency, input.precision);
   const stats = categoryStatistics({
     txs,
     categories: cats.map((c) => ({ id: c.id, parentId: c.parentId, systemKey: c.systemKey })),
-    currency: input.currency,
+    currency: key,
     from,
     to,
     timeZone: timezone,
   });
   const feesCategoryId = cats.find((c) => c.systemKey === 'fees')?.id ?? null;
-  return { currency: input.currency, from, to, stats, feesCategoryId };
+  return { ...keys.split(key), from, to, stats, feesCategoryId };
 }
 
 export { FEES_KEY };

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
+import { useOwnerFilter } from '../../lib/owner-filter-context';
 import { Button } from '../ui/button';
 import { ErrorText, Field } from '../ui/field';
 import { Input } from '../ui/input';
@@ -95,11 +96,15 @@ export function SessionSection() {
 
 export function ExportSection() {
   const t = useTranslations('settings');
+  const { param } = useOwnerFilter();
+  const href = `/api/v1/transactions/export.csv${
+    param === undefined ? '' : `?owners=${encodeURIComponent(param)}`
+  }`;
   return (
     <Section title={t('export')}>
       <p className="text-sm text-muted-foreground">{t('exportHint')}</p>
       <a
-        href="/api/v1/transactions/export.csv"
+        href={href}
         download
         className="inline-flex h-10 items-center self-start rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
       >

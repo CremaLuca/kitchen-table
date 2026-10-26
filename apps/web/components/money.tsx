@@ -3,13 +3,21 @@
 import { useLocale } from 'next-intl';
 import { useCurrencies } from '../lib/queries';
 import { formatMoney } from '../lib/money';
+import type { OwnerRef } from '../lib/types';
 import { cn } from '../lib/utils';
 import { Select } from './ui/input';
 
-/** Precision lookup for a currency code; unknown codes fall back to 2 until currencies load. */
-export function useCurrencyPrecision(): (code: string) => number {
+export const sameOwner = (a: OwnerRef, b: OwnerRef) =>
+  a.ownerType === b.ownerType && a.ownerId === b.ownerId;
+
+/**
+ * Precision lookup for a currency code; unknown codes fall back to 2 until currencies load.
+ * Currencies belong to an owner: pass it when known, otherwise the first match wins.
+ */
+export function useCurrencyPrecision(owner?: OwnerRef): (code: string) => number {
   const { data } = useCurrencies();
-  return (code) => data?.find((c) => c.code === code)?.precision ?? 2;
+  return (code) =>
+    data?.find((c) => c.code === code && (!owner || sameOwner(c, owner)))?.precision ?? 2;
 }
 
 export function CurrencySelect({
@@ -17,16 +25,25 @@ export function CurrencySelect({
   onChange,
   id,
   className,
+  owner,
   'aria-label': ariaLabel,
 }: {
   value: string;
   onChange: (code: string) => void;
   id?: string;
   className?: string;
+  /** Only this owner's currencies; without it each code is listed once. */
+  owner?: OwnerRef | undefined;
   /** Needed only outside a labelled `Field`. */
   'aria-label'?: string;
 }) {
   const { data } = useCurrencies();
+  const seen = new Set<string>();
+  const list = (data ?? []).filter((c) => {
+    if (owner ? !sameOwner(c, owner) : seen.has(c.code)) return false;
+    seen.add(c.code);
+    return true;
+  });
   return (
     <Select
       id={id}
@@ -35,7 +52,7 @@ export function CurrencySelect({
       value={value}
       onChange={(e) => onChange(e.target.value)}
     >
-      {(data ?? []).map((c) => (
+      {list.map((c) => (
         <option key={c.code} value={c.code}>
           {c.code} - {c.name}
         </option>
@@ -48,16 +65,20 @@ export function CurrencySelect({
 export function Money({
   amount,
   currency,
+  precision: given,
   tone = 'neutral',
   className,
 }: {
   amount: bigint | string;
   currency: string;
+  /** Set when the server says owners disagree on the precision of this code. */
+  precision?: number | undefined;
   tone?: 'earning' | 'expense' | 'neutral';
   className?: string;
 }) {
   const locale = useLocale();
-  const precision = useCurrencyPrecision()(currency);
+  const known = useCurrencyPrecision()(currency);
+  const precision = given ?? known;
   return (
     <span
       className={cn(

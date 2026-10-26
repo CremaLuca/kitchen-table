@@ -5,11 +5,12 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { api, newId, unwrap } from '../lib/api';
 import { useErrorText } from '../lib/hooks';
-import { useCurrencies, useInvalidateData } from '../lib/queries';
-import type { Account } from '../lib/types';
+import { useCurrencies, useInvalidateData, useOwners } from '../lib/queries';
+import type { Account, OwnerRef } from '../lib/types';
 import { AmountInput } from './amount-input';
 import { AutocompleteInput } from './autocomplete-input';
-import { CurrencySelect, useCurrencyPrecision } from './money';
+import { CurrencySelect, sameOwner, useCurrencyPrecision } from './money';
+import { OwnerSelect, useWritableOwners } from './owner-select';
 import { Button } from './ui/button';
 import { ErrorText, Field, Textarea } from './ui/field';
 import { Input } from './ui/input';
@@ -27,7 +28,9 @@ export function AccountSheet({
 }) {
   const t = useTranslations('accounts');
   const tc = useTranslations('common');
-  const ready = useCurrencies().data !== undefined;
+  const currenciesReady = useCurrencies().data !== undefined;
+  const ownersReady = useOwners().data !== undefined;
+  const ready = currenciesReady && ownersReady;
   return (
     <Sheet
       open={open}
@@ -50,21 +53,34 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
   const errorText = useErrorText();
   const invalidate = useInvalidateData();
   const currencies = useCurrencies().data ?? [];
-  const precisionOf = useCurrencyPrecision();
+  const writable = useWritableOwners();
 
   const [id] = useState(() => account?.id ?? newId());
+  const [owner, setOwner] = useState<OwnerRef>(
+    account ?? writable[0] ?? { ownerType: 'user', ownerId: '' },
+  );
+  const precisionOf = useCurrencyPrecision(owner);
+  const ownCurrencies = currencies.filter((c) => sameOwner(c, owner));
   const [name, setName] = useState(account?.name ?? '');
   const [type, setType] = useState(account?.type ?? '');
   const [description, setDescription] = useState(account?.description ?? '');
   const [currency, setCurrency] = useState(
     account?.defaultCurrency ??
-      currencies.find((c) => c.code === 'EUR')?.code ??
-      currencies[0]?.code ??
+      ownCurrencies.find((c) => c.code === 'EUR')?.code ??
+      ownCurrencies[0]?.code ??
       '',
   );
   const [hidden, setHidden] = useState(account?.hidden ?? false);
   const [initial, setInitial] = useState<bigint | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const changeOwner = (next: OwnerRef) => {
+    setOwner(next);
+    const own = currencies.filter((c) => sameOwner(c, next));
+    if (!own.some((c) => c.code === currency)) {
+      setCurrency(own.find((c) => c.code === 'EUR')?.code ?? own[0]?.code ?? '');
+    }
+  };
 
   const save = useMutation({
     mutationFn: () =>
@@ -72,6 +88,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
         api.PUT('/api/v1/accounts/{id}', {
           params: { path: { id } },
           body: {
+            ...(account ? {} : { ownerType: owner.ownerType, ownerId: owner.ownerId }),
             name: name.trim(),
             type: type.trim(),
             description: description.trim() || null,
@@ -103,6 +120,9 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
+      {!account && writable.length > 1 && (
+        <OwnerSelect owners={writable} value={owner} onChange={changeOwner} />
+      )}
       <Field label={t('name')}>
         <Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
@@ -113,7 +133,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
         <Textarea value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>
       <Field label={t('currency')}>
-        <CurrencySelect value={currency} onChange={setCurrency} />
+        <CurrencySelect value={currency} owner={owner} onChange={setCurrency} />
       </Field>
       {!account && (
         <Field label={t('initialBalance')}>
@@ -139,6 +159,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
 
       <div className="flex gap-2">
         {account &&
+          account.capabilities.manage &&
           (confirmDelete ? (
             <Button variant="outline" onClick={() => remove.mutate()} disabled={remove.isPending}>
               {t('deleteConfirm')}
@@ -151,7 +172,12 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
         <Button
           type="submit"
           className="ml-auto"
-          disabled={save.isPending || name.trim() === '' || type.trim() === ''}
+          disabled={
+            save.isPending ||
+            name.trim() === '' ||
+            type.trim() === '' ||
+            (account !== null && !account.capabilities.write)
+          }
         >
           {tc('save')}
         </Button>

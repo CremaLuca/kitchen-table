@@ -20,7 +20,7 @@ import { cn } from '../lib/utils';
 import { AmountInput } from './amount-input';
 import { AutocompleteInput, TagInput } from './autocomplete-input';
 import { CategoryPicker } from './category-picker';
-import { CurrencySelect, useCurrencyPrecision } from './money';
+import { CurrencySelect, sameOwner, useCurrencyPrecision } from './money';
 import { ScopeChoice } from './series-scope';
 import { Button } from './ui/button';
 import { ErrorText, Field, Textarea } from './ui/field';
@@ -50,10 +50,11 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const timeZone = useSettings().data?.timezone ?? 'UTC';
   const accounts = useAccounts().data ?? [];
   const currencies = useCurrencies().data ?? [];
-  const precisionOf = useCurrencyPrecision();
 
   const [id] = useState(() => transaction?.id ?? newId());
-  const visible = accounts.filter((a) => !a.hidden || a.id === transaction?.accountId);
+  const visible = accounts.filter(
+    (a) => (!a.hidden && a.capabilities.write) || a.id === transaction?.accountId,
+  );
   const firstAccount = visible.find((a) => a.id === defaults?.accountId) ?? visible[0];
 
   const [type, setType] = useState<TransactionType>(
@@ -99,6 +100,8 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const [repeatUntil, setRepeatUntil] = useState(transaction?.repeat?.endDate ?? '');
   const [askScope, setAskScope] = useState<'save' | 'delete' | null>(null);
 
+  const owner = accounts.find((a) => a.id === accountId);
+  const precisionOf = useCurrencyPrecision(owner);
   const precision = precisionOf(currency);
   const destPrecision = precisionOf(destinationCurrency);
 
@@ -128,7 +131,10 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const changeAccount = (accountIdNext: string) => {
     setAccountId(accountIdNext);
     const account = accounts.find((a) => a.id === accountIdNext);
-    if (account) changeCurrency(account.defaultCurrency, 'source');
+    if (!account) return;
+    // Categories and currencies belong to the account's owner.
+    if (owner && !sameOwner(owner, account)) setCategoryId('');
+    changeCurrency(account.defaultCurrency, 'source');
   };
 
   const valid = (() => {
@@ -322,7 +328,11 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
           )}
         </Field>
         <Field label={t('currency')}>
-          <CurrencySelect value={currency} onChange={(c) => changeCurrency(c, 'source')} />
+          <CurrencySelect
+            value={currency}
+            owner={owner}
+            onChange={(c) => changeCurrency(c, 'source')}
+          />
         </Field>
       </div>
 
@@ -357,6 +367,7 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
             <Field label={t('destinationCurrency')}>
               <CurrencySelect
                 value={destinationCurrency}
+                owner={owner}
                 onChange={(c) => changeCurrency(c, 'destination')}
               />
             </Field>
@@ -374,7 +385,9 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
         </>
       )}
 
-      {money && <CategoryPicker kind={money} value={categoryId} onChange={setCategoryId} />}
+      {money && (
+        <CategoryPicker kind={money} value={categoryId} onChange={setCategoryId} owner={owner} />
+      )}
 
       <Field label={t('date')}>
         <Input

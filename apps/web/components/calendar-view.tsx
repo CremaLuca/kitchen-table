@@ -109,20 +109,22 @@ export function CalendarView({
 function isMultiCurrency(cal: Calendar): boolean {
   const codes = new Set<string>();
   for (const list of [cal.totals.earnings, cal.totals.expenses]) {
-    for (const a of list) codes.add(a.currency);
+    for (const a of list) codes.add(`${a.currency}|${a.precision ?? ''}`);
   }
   return codes.size > 1;
 }
 
 function Totals({ totals }: { totals: Calendar['totals'] }) {
   const t = useTranslations('calendar');
-  const currencies = [
-    ...new Set([...totals.earnings, ...totals.expenses, ...totals.net].map((a) => a.currency)),
-  ].sort();
-  const pick = (list: Amount[], code: string) =>
-    list.find((a) => a.currency === code)?.amount ?? '0';
+  // One row per code and precision; the precision is only set when owners disagree on it.
+  const rowKey = (a: Amount) => `${a.currency}|${a.precision ?? ''}`;
+  const rows = new Map<string, Amount>();
+  for (const a of [...totals.earnings, ...totals.expenses, ...totals.net]) rows.set(rowKey(a), a);
+  const sorted = [...rows.values()].sort((a, b) => rowKey(a).localeCompare(rowKey(b)));
+  const pick = (list: Amount[], row: Amount) =>
+    list.find((a) => rowKey(a) === rowKey(row))?.amount ?? '0';
 
-  if (currencies.length === 0) return <p className="text-sm text-muted-foreground">{t('empty')}</p>;
+  if (sorted.length === 0) return <p className="text-sm text-muted-foreground">{t('empty')}</p>;
   return (
     <table className="w-full text-sm" aria-label={t('totals')}>
       <thead className="text-xs text-muted-foreground">
@@ -134,17 +136,36 @@ function Totals({ totals }: { totals: Calendar['totals'] }) {
         </tr>
       </thead>
       <tbody>
-        {currencies.map((code) => (
-          <tr key={code}>
-            <th className="text-left font-medium">{code}</th>
+        {sorted.map((row) => (
+          <tr key={rowKey(row)}>
+            <th className="text-left font-medium">
+              {row.currency}
+              {row.precision !== undefined && (
+                <span className="font-normal text-muted-foreground"> ({row.precision})</span>
+              )}
+            </th>
             <td className="text-right">
-              <Money amount={pick(totals.earnings, code)} currency={code} tone="earning" />
+              <Money
+                amount={pick(totals.earnings, row)}
+                currency={row.currency}
+                precision={row.precision}
+                tone="earning"
+              />
             </td>
             <td className="text-right">
-              <Money amount={pick(totals.expenses, code)} currency={code} tone="expense" />
+              <Money
+                amount={pick(totals.expenses, row)}
+                currency={row.currency}
+                precision={row.precision}
+                tone="expense"
+              />
             </td>
             <td className="text-right">
-              <Money amount={pick(totals.net, code)} currency={code} />
+              <Money
+                amount={pick(totals.net, row)}
+                currency={row.currency}
+                precision={row.precision}
+              />
             </td>
           </tr>
         ))}
@@ -166,7 +187,7 @@ function DayCell({
   const { data: currencies } = useCurrencies();
   const precision = (code: string) => currencies?.find((c) => c.code === code)?.precision ?? 2;
   const line = (a: Amount) =>
-    `${multiCurrency ? `${a.currency} ` : ''}${formatCompact(a.amount, precision(a.currency), locale)}`;
+    `${multiCurrency ? `${a.currency} ` : ''}${formatCompact(a.amount, a.precision ?? precision(a.currency), locale)}`;
 
   return (
     <button
@@ -185,12 +206,18 @@ function DayCell({
         {Number(cell.date.slice(8))}
       </span>
       {cell.earnings.map((a) => (
-        <span key={`e${a.currency}`} className="truncate text-[10px] leading-tight text-earning">
+        <span
+          key={`e${a.currency}${a.precision ?? ''}`}
+          className="truncate text-[10px] leading-tight text-earning"
+        >
           +{line(a)}
         </span>
       ))}
       {cell.expenses.map((a) => (
-        <span key={`x${a.currency}`} className="truncate text-[10px] leading-tight text-expense">
+        <span
+          key={`x${a.currency}${a.precision ?? ''}`}
+          className="truncate text-[10px] leading-tight text-expense"
+        >
           -{line({ ...a, amount: a.amount.replace('-', '') })}
         </span>
       ))}

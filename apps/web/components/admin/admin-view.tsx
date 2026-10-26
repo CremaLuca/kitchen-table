@@ -1,10 +1,10 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { KeyRound, Trash2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, unwrap } from '../../lib/api';
+import { ApiError, api, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
 import { keys, useMe } from '../../lib/queries';
 import type { Settings } from '../../lib/types';
@@ -39,6 +39,34 @@ function UsersSection() {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [language, setLanguage] = useState<'en' | 'it'>('en');
+  const [resetLink, setResetLink] = useState<{ name: string; url: string } | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const { data: me } = useMe();
+
+  const reset = useMutation({
+    mutationFn: (id: string) =>
+      unwrap(
+        api.POST('/api/v1/admin/users/{id}/password-reset', {
+          params: { path: { id } },
+          body: {},
+        }),
+      ),
+    onSuccess: (r) => setResetLink({ name: r.name, url: r.url }),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.DELETE('/api/v1/admin/users/{id}', { params: { path: { id } } })),
+    onSuccess: async () => {
+      setConfirming(null);
+      await client.invalidateQueries({ queryKey: keys.adminUsers });
+    },
+  });
+  // A 409 here is a rule ("administers a group"), not an edit conflict, so show its own text.
+  const deleteError =
+    remove.error instanceof ApiError && remove.error.status === 409
+      ? remove.error.message
+      : errorText(remove.error);
 
   const create = useMutation({
     mutationFn: () =>
@@ -67,16 +95,60 @@ function UsersSection() {
 
   return (
     <Section title={t('users')}>
+      {resetLink && (
+        <div role="status" className="rounded-md bg-muted p-3 text-sm">
+          <p className="mb-1">{t('resetShownOnce', { name: resetLink.name })}</p>
+          <code className="break-all">{resetLink.url}</code>
+        </div>
+      )}
       <ul className="text-sm">
         {(users.data ?? []).map((u) => (
-          <li key={u.id} className="flex justify-between py-1">
-            <span>
+          <li key={u.id} className="flex items-center justify-between gap-2 py-1">
+            <span className="flex-1">
               {u.name} <span className="text-muted-foreground">@{u.username}</span>
             </span>
             {u.isAdmin && <span className="text-xs text-muted-foreground">{t('adminBadge')}</span>}
+            {confirming === u.id ? (
+              <>
+                <span className="text-xs">{t('deleteWarning')}</span>
+                <Button
+                  variant="outline"
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(u.id)}
+                >
+                  {t('deleteConfirm')}
+                </Button>
+                <Button variant="ghost" onClick={() => setConfirming(null)}>
+                  {t('cancel')}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="ghost"
+                  aria-label={t('resetPasswordOf', { name: u.name })}
+                  disabled={reset.isPending}
+                  onClick={() => reset.mutate(u.id)}
+                >
+                  <KeyRound className="size-4" />
+                  {t('resetPassword')}
+                </Button>
+                {u.id !== me?.id && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('deleteUserOf', { name: u.name })}
+                    onClick={() => setConfirming(u.id)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                )}
+              </>
+            )}
           </li>
         ))}
       </ul>
+      <ErrorText message={deleteError ?? errorText(reset.error)} />
       <form onSubmit={submit} className="grid grid-cols-2 gap-3">
         <Field label={t('username')}>
           <Input
@@ -123,6 +195,7 @@ function InvitesSection() {
   const errorText = useErrorText();
   const client = useQueryClient();
   const [hours, setHours] = useState('72');
+  const [email, setEmail] = useState('');
   const [created, setCreated] = useState<string | null>(null);
 
   const invites = useQuery({
@@ -135,11 +208,15 @@ function InvitesSection() {
     mutationFn: () =>
       unwrap(
         api.POST('/api/v1/admin/invites', {
-          body: hours ? { expiresInHours: Number(hours) } : {},
+          body: {
+            ...(hours ? { expiresInHours: Number(hours) } : {}),
+            ...(email.trim() ? { email: email.trim() } : {}),
+          },
         }),
       ),
     onSuccess: async (invite) => {
       setCreated(invite.url);
+      setEmail('');
       await refresh();
     },
   });
@@ -167,6 +244,7 @@ function InvitesSection() {
         {(invites.data ?? []).map((i) => (
           <li key={i.id} className="flex items-center justify-between py-1">
             <span>
+              {i.email && <span className="mr-2">{i.email}</span>}
               {i.usedAt
                 ? t('used', { date: date(i.usedAt) })
                 : t('expires', { date: date(i.expiresAt) })}
@@ -189,8 +267,11 @@ function InvitesSection() {
           e.preventDefault();
           create.mutate();
         }}
-        className="flex items-end gap-3"
+        className="flex flex-wrap items-end gap-3"
       >
+        <Field label={t('inviteEmail')} className="min-w-48 flex-[2]">
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
         <Field label={t('expiresInHours')} className="flex-1">
           <Input type="number" min={1} value={hours} onChange={(e) => setHours(e.target.value)} />
         </Field>

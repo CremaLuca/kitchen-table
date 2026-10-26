@@ -2,7 +2,7 @@ import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { ApiError } from './api';
 import { notify } from './toast';
 
-const PUBLIC_PREFIXES = ['/login', '/invite'];
+const PUBLIC_PREFIXES = ['/login', '/invite', '/reset'];
 
 export function makeQueryClient(): QueryClient {
   const client: QueryClient = new QueryClient({

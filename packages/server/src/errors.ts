@@ -2,7 +2,7 @@ import { DomainError } from '@kitchen-table/domain';
 
 export class AppError extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 422 | 500,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500,
     readonly code: string,
     message: string,
     readonly details?: unknown,
@@ -43,6 +43,17 @@ export class ConflictError extends AppError {
 export class ValidationError extends AppError {
   constructor(code: string, message: string, details?: unknown) {
     super(422, code, message, details);
+  }
+}
+
+export class TooManyRequestsError extends AppError {
+  constructor(retryAfterSeconds?: number) {
+    super(
+      429,
+      'too_many_requests',
+      'Too many attempts; try again shortly',
+      retryAfterSeconds === undefined ? undefined : { retryAfterSeconds },
+    );
   }
 }
 

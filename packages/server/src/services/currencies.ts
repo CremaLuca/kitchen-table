@@ -1,10 +1,11 @@
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
-import { assertCan, ownerPredicate, type Actor, type OwnerRef } from '../authz';
+import { assertCan, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite, sameValues } from '../concurrency';
 import type { ServiceContext } from '../context';
 import type { Db } from '../db';
 import { accounts, currencies, repetitions, transactions } from '../db/schema';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
+import { readableCurrencies } from './visibility';
 
 export type CurrencyRow = typeof currencies.$inferSelect;
 
@@ -14,7 +15,7 @@ export async function listCurrencies(ctx: ServiceContext, actor: Actor): Promise
   return ctx.db
     .select()
     .from(currencies)
-    .where(ownerPredicate(currencies, actor))
+    .where(readableCurrencies(actor))
     .orderBy(currencies.code);
 }
 

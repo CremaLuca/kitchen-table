@@ -1,4 +1,5 @@
 import { parseMinorUnits } from '@kitchen-table/domain';
+import { narrowActor, parseOwnerFilter } from '../../authz';
 import type { AppDeps } from '../../context';
 import { exportCsv } from '../../services/export';
 import { searchTransactions } from '../../services/search';
@@ -13,6 +14,7 @@ import { json, lookupErrors, noContent, route, security, writeErrors, type App }
 import { serializeTransaction } from '../serialize';
 import {
   LocalDateText,
+  OwnersQuery,
   Page,
   ScopeSchema,
   TransactionInputSchema,
@@ -74,13 +76,19 @@ export function registerTransactions(app: App, deps: AppDeps): void {
           to: LocalDateText.optional(),
           accountId: Uuid.optional(),
           type: z.enum(['expense', 'earning', 'transfer', 'conversion', 'adjustment']).optional(),
+          ...OwnersQuery,
           ...Page,
         }),
       },
       responses: { 200: json(TransactionPageSchema, 'A page of transactions'), ...writeErrors },
     }),
     async (c) => {
-      const page = await listTransactions(deps, c.get('actor'), c.req.valid('query'));
+      const { owners, ...query } = c.req.valid('query');
+      const page = await listTransactions(
+        deps,
+        narrowActor(c.get('actor'), parseOwnerFilter(owners)),
+        query,
+      );
       return c.json(
         { items: page.items.map(serializeTransaction), nextCursor: page.nextCursor },
         200,
@@ -96,7 +104,11 @@ export function registerTransactions(app: App, deps: AppDeps): void {
       security,
       summary: 'Export transactions as CSV',
       request: {
-        query: z.object({ from: LocalDateText.optional(), to: LocalDateText.optional() }),
+        query: z.object({
+          from: LocalDateText.optional(),
+          to: LocalDateText.optional(),
+          ...OwnersQuery,
+        }),
       },
       responses: {
         200: { description: 'CSV file', content: { 'text/csv': { schema: z.string() } } },
@@ -104,7 +116,12 @@ export function registerTransactions(app: App, deps: AppDeps): void {
       },
     }),
     async (c) => {
-      const csv = await exportCsv(deps, c.get('actor'), c.req.valid('query'));
+      const { owners, ...query } = c.req.valid('query');
+      const csv = await exportCsv(
+        deps,
+        narrowActor(c.get('actor'), parseOwnerFilter(owners)),
+        query,
+      );
       return c.body(csv, 200, {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': 'attachment; filename="transactions.csv"',
@@ -194,11 +211,16 @@ export function registerTransactions(app: App, deps: AppDeps): void {
       summary: 'Search transactions of non-hidden accounts',
       description:
         'Free text searches all fields. Keywords: name, note, tag, type, account, category, amount, date, currency, e.g. `coffee type: expense amount: >=3 date: 2026-10`.',
-      request: { query: z.object({ q: z.string().max(500), ...Page }) },
+      request: { query: z.object({ q: z.string().max(500), ...OwnersQuery, ...Page }) },
       responses: { 200: json(TransactionPageSchema, 'A page of matches'), ...writeErrors },
     }),
     async (c) => {
-      const page = await searchTransactions(deps, c.get('actor'), c.req.valid('query'));
+      const { owners, ...query } = c.req.valid('query');
+      const page = await searchTransactions(
+        deps,
+        narrowActor(c.get('actor'), parseOwnerFilter(owners)),
+        query,
+      );
       return c.json(
         { items: page.items.map(serializeTransaction), nextCursor: page.nextCursor },
         200,

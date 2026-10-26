@@ -56,7 +56,9 @@ export default function LoginPage() {
           <p role="alert" className="text-sm text-red-600">
             {login.error instanceof ApiError && login.error.status === 401
               ? t('login.invalid')
-              : t('errors.generic')}
+              : login.error instanceof ApiError && login.error.status === 429
+                ? t('login.throttled')
+                : t('errors.generic')}
           </p>
         )}
         <Button type="submit" disabled={login.isPending}>

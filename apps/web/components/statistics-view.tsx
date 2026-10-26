@@ -125,8 +125,18 @@ function Loaded({
       </div>
       {data && (
         <div className="grid gap-6 md:grid-cols-2">
-          <CategoryPie title={t('expenses')} groups={data.expenses} currency={currency} />
-          <CategoryPie title={t('earnings')} groups={data.earnings} currency={currency} />
+          <CategoryPie
+            title={t('expenses')}
+            groups={data.expenses}
+            currency={currency}
+            precision={data.precision}
+          />
+          <CategoryPie
+            title={t('earnings')}
+            groups={data.earnings}
+            currency={currency}
+            precision={data.precision}
+          />
         </div>
       )}
     </div>
@@ -137,15 +147,18 @@ function CategoryPie({
   title,
   groups,
   currency,
+  precision: given,
 }: {
   title: string;
   groups: Group[];
   currency: string;
+  precision?: number | undefined;
 }) {
   const t = useTranslations('statistics');
   const locale = useLocale();
   const categories = useCategories().data ?? [];
-  const precision = useCurrencyPrecision()(currency);
+  const known = useCurrencyPrecision()(currency);
+  const precision = given ?? known;
   const [open, setOpen] = useState<string | null>(null);
 
   const nameOf = (id: string | null) =>
@@ -204,14 +217,14 @@ function CategoryPie({
                   <span className="size-3 rounded-full" style={{ background: s.color }} />
                   <span className="flex-1 text-left">{s.name}</span>
                   <span className="text-xs text-muted-foreground">{percent(s.group.total)}</span>
-                  <Money amount={s.group.total} currency={currency} />
+                  <Money amount={s.group.total} currency={currency} precision={given} />
                 </button>
                 {open === s.key && (
                   <ul className="ml-7 flex flex-col">
                     {s.group.children.map((c) => (
                       <li key={c.categoryId} className="flex gap-2 py-0.5 text-xs">
                         <span className="flex-1">{nameOf(c.categoryId)}</span>
-                        <Money amount={c.total} currency={currency} />
+                        <Money amount={c.total} currency={currency} precision={given} />
                       </li>
                     ))}
                   </ul>

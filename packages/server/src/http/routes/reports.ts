@@ -5,17 +5,22 @@ import {
   type CategoryTotal,
 } from '@kitchen-table/domain';
 import type { AppDeps } from '../../context';
+import { capabilitiesOf, narrowActor, parseOwnerFilter, resolveOwner, type Actor } from '../../authz';
 import { deleteBudget, getBudget, getBudgetStatus, putBudget } from '../../services/budgets';
 import { getBalances, getCalendar, getStatistics, toAmountList } from '../../services/reports';
 import { json, lookupErrors, noContent, route, security, writeErrors, type App } from '../helpers';
 import { amounts } from '../serialize';
 import {
   AmountSchema,
+  CapabilitiesSchema,
   CurrencyCode,
   Instant,
   LocalDateText,
   MinorUnits,
   MonthText,
+  OwnerQuerySchema,
+  OwnersQuery,
+  OwnerTypeSchema,
   PositiveMinorUnits,
   Uuid,
   z,
@@ -23,6 +28,11 @@ import {
 
 const BalanceSchema = z.object({
   currency: CurrencyCode,
+  precision: z
+    .number()
+    .int()
+    .optional()
+    .openapi({ description: 'Only when owners disagree on the precision of this code' }),
   current: MinorUnits,
   projected: MinorUnits,
 });
@@ -69,9 +79,12 @@ const BudgetItemSchema = z.object({
 
 const BudgetSchema = z
   .object({
+    ownerType: OwnerTypeSchema,
+    ownerId: z.string(),
     periodicity: z.enum(['monthly', 'yearly']),
     accountIds: z.array(Uuid).nullable().openapi({ description: 'null = all non-hidden accounts' }),
     items: z.array(BudgetItemSchema),
+    capabilities: CapabilitiesSchema,
     createdAt: Instant,
     updatedAt: Instant,
   })
@@ -120,6 +133,7 @@ const CategoryTotalSchema = z.object({
 const StatisticsSchema = z
   .object({
     currency: CurrencyCode,
+    precision: z.number().int().optional(),
     from: LocalDateText,
     to: LocalDateText,
     earnings: z.array(CategoryTotalSchema),
@@ -139,15 +153,20 @@ export function registerReports(app: App, deps: AppDeps): void {
       summary: 'Current and projected balances per account and currency',
       description:
         'Current counts transactions up to now; projected up to the end of `asOf` in your timezone.',
-      request: { query: z.object({ asOf: LocalDateText.optional() }) },
+      request: { query: z.object({ asOf: LocalDateText.optional(), ...OwnersQuery }) },
       responses: { 200: json(BalancesSchema, 'Balances'), ...writeErrors },
     }),
     async (c) => {
-      const { asOf } = c.req.valid('query');
+      const { asOf, owners } = c.req.valid('query');
       if (asOf) parseLocalDate(asOf);
-      const r = await getBalances(deps, c.get('actor'), asOf);
-      const row = (b: { currency: string; current: bigint; projected: bigint }) => ({
+      const r = await getBalances(
+        deps,
+        narrowActor(c.get('actor'), parseOwnerFilter(owners)),
+        asOf,
+      );
+      const row = (b: { currency: string; precision?: number; current: bigint; projected: bigint }) => ({
         currency: b.currency,
+        ...(b.precision === undefined ? {} : { precision: b.precision }),
         current: b.current.toString(),
         projected: b.projected.toString(),
       });
@@ -172,13 +191,19 @@ export function registerReports(app: App, deps: AppDeps): void {
       tags: ['Calendar'],
       security,
       summary: 'Monthly calendar grid with daily earning/expense sums',
-      request: { query: z.object({ month: MonthText }) },
+      request: { query: z.object({ month: MonthText, ...OwnersQuery }) },
       responses: { 200: json(CalendarSchema, 'The month'), ...writeErrors },
     }),
     async (c) => {
-      const [year, month] = c.req.valid('query').month.split('-').map(Number) as [number, number];
-      const cal = await getCalendar(deps, c.get('actor'), year, month);
-      const list = (r: Record<string, bigint>) => amounts(toAmountList(r));
+      const { month: ym, owners } = c.req.valid('query');
+      const [year, month] = ym.split('-').map(Number) as [number, number];
+      const cal = await getCalendar(
+        deps,
+        narrowActor(c.get('actor'), parseOwnerFilter(owners)),
+        year,
+        month,
+      );
+      const list = (r: Record<string, bigint>) => amounts(toAmountList(r, cal.keys));
       return c.json(
         {
           year: cal.year,
@@ -206,10 +231,13 @@ export function registerReports(app: App, deps: AppDeps): void {
     },
   );
 
-  const budgetOut = (b: Awaited<ReturnType<typeof getBudget>>) => ({
+  const budgetOut = (b: Awaited<ReturnType<typeof getBudget>>, actor: Actor) => ({
+    ownerType: b.ownerType,
+    ownerId: b.ownerId,
     periodicity: b.periodicity,
     accountIds: b.accountIds,
     items: b.items.map((i) => ({ ...i, amount: i.amount.toString() })),
+    capabilities: capabilitiesOf(actor, b),
     createdAt: b.createdAt.toISOString(),
     updatedAt: b.updatedAt.toISOString(),
   });
@@ -220,10 +248,15 @@ export function registerReports(app: App, deps: AppDeps): void {
       path: '/api/v1/budget',
       tags: ['Budget'],
       security,
-      summary: 'Your budget (one per owner)',
+      summary: 'The budget of yourself or of a group (one per owner)',
+      request: { query: OwnerQuerySchema },
       responses: { 200: json(BudgetSchema, 'The budget'), ...lookupErrors },
     }),
-    async (c) => c.json(budgetOut(await getBudget(deps, c.get('actor'))), 200),
+    async (c) => {
+      const actor = c.get('actor');
+      const owner = resolveOwner(actor, c.req.valid('query'));
+      return c.json(budgetOut(await getBudget(deps, actor, owner), actor), 200);
+    },
   );
 
   app.openapi(
@@ -232,21 +265,24 @@ export function registerReports(app: App, deps: AppDeps): void {
       path: '/api/v1/budget',
       tags: ['Budget'],
       security,
-      summary: 'Create or replace your budget',
+      summary: 'Create or replace the budget of yourself or of a group',
       description:
         'Sub-category amounts must not exceed their parent category in the same currency.',
       request: {
+        query: OwnerQuerySchema,
         body: { required: true, content: { 'application/json': { schema: BudgetInputSchema } } },
       },
       responses: { 200: json(BudgetSchema, 'The budget'), ...writeErrors },
     }),
     async (c) => {
+      const actor = c.get('actor');
       const body = c.req.valid('json');
-      const dto = await putBudget(deps, c.get('actor'), {
+      const owner = resolveOwner(actor, c.req.valid('query'));
+      const dto = await putBudget(deps, actor, owner, {
         ...body,
         items: body.items.map((i) => ({ ...i, amount: parseMinorUnits(i.amount) })),
       });
-      return c.json(budgetOut(dto), 200);
+      return c.json(budgetOut(dto, actor), 200);
     },
   );
 
@@ -256,10 +292,12 @@ export function registerReports(app: App, deps: AppDeps): void {
       path: '/api/v1/budget',
       tags: ['Budget'],
       security,
+      request: { query: OwnerQuerySchema },
       responses: { 204: noContent, ...lookupErrors },
     }),
     async (c) => {
-      await deleteBudget(deps, c.get('actor'));
+      const actor = c.get('actor');
+      await deleteBudget(deps, actor, resolveOwner(actor, c.req.valid('query')));
       return c.body(null, 204);
     },
   );
@@ -273,13 +311,14 @@ export function registerReports(app: App, deps: AppDeps): void {
       summary: 'Spending against the budget for the period containing `date`',
       description:
         'Days after today are excluded; all of today counts. Bar status: green below budget, orange up to budget x 1.3333, red above.',
-      request: { query: z.object({ date: LocalDateText.optional() }) },
+      request: { query: OwnerQuerySchema.extend({ date: LocalDateText.optional() }) },
       responses: { 200: json(BudgetStatusSchema, 'Budget rows'), ...writeErrors },
     }),
     async (c) => {
-      const { date } = c.req.valid('query');
+      const actor = c.get('actor');
+      const { date, ...ref } = c.req.valid('query');
       if (date) parseLocalDate(date);
-      const s = await getBudgetStatus(deps, c.get('actor'), date);
+      const s = await getBudgetStatus(deps, actor, resolveOwner(actor, ref), date);
       return c.json(
         {
           periodicity: s.periodicity,
@@ -310,17 +349,28 @@ export function registerReports(app: App, deps: AppDeps): void {
       request: {
         query: z.object({
           currency: CurrencyCode,
+          precision: z.coerce
+            .number()
+            .int()
+            .min(0)
+            .max(18)
+            .optional()
+            .openapi({
+              description:
+                'Only needed when owners define the code with different precisions; the lowest is used by default',
+            }),
           from: LocalDateText.optional(),
           to: LocalDateText.optional(),
+          ...OwnersQuery,
         }),
       },
       responses: { 200: json(StatisticsSchema, 'Category totals'), ...writeErrors },
     }),
     async (c) => {
-      const q = c.req.valid('query');
+      const { owners, ...q } = c.req.valid('query');
       if (q.from) parseLocalDate(q.from);
       if (q.to) parseLocalDate(q.to);
-      const r = await getStatistics(deps, c.get('actor'), q);
+      const r = await getStatistics(deps, narrowActor(c.get('actor'), parseOwnerFilter(owners)), q);
       const out = (list: CategoryTotal[]) =>
         list.map((t) => ({
           categoryId: t.key === FEES_KEY ? r.feesCategoryId : t.key,
@@ -330,6 +380,7 @@ export function registerReports(app: App, deps: AppDeps): void {
       return c.json(
         {
           currency: r.currency,
+          ...(r.precision === undefined ? {} : { precision: r.precision }),
           from: r.from,
           to: r.to,
           earnings: out(r.stats.earnings),

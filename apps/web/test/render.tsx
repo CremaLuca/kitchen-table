@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactElement } from 'react';
 import { keys } from '../lib/queries';
-import type { Account, Category, Currency, Settings } from '../lib/types';
+import type { Account, Category, Currency, Owner, Settings } from '../lib/types';
 import messages from '../messages/en.json';
 
 export const settings: Settings = {
@@ -16,10 +16,34 @@ export const settings: Settings = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
+const full = { write: true, manage: true };
+
+const currency = (code: string, name: string, precision: number): Currency => ({
+  ownerType: 'user',
+  ownerId: 'u1',
+  code,
+  name,
+  precision,
+  isCustom: false,
+  capabilities: full,
+  updatedAt: settings.updatedAt,
+});
+
 export const currencies: Currency[] = [
-  { code: 'EUR', name: 'Euro', precision: 2, isCustom: false, updatedAt: settings.updatedAt },
-  { code: 'USD', name: 'US dollar', precision: 2, isCustom: false, updatedAt: settings.updatedAt },
-  { code: 'JPY', name: 'Yen', precision: 0, isCustom: false, updatedAt: settings.updatedAt },
+  currency('EUR', 'Euro', 2),
+  currency('USD', 'US dollar', 2),
+  currency('JPY', 'Yen', 0),
+];
+
+export const owners: Owner[] = [
+  {
+    ownerType: 'user',
+    ownerId: 'u1',
+    name: 'Me',
+    relation: 'self',
+    role: null,
+    capabilities: full,
+  },
 ];
 
 export const account = (id: string, name: string, defaultCurrency = 'EUR'): Account => ({
@@ -31,6 +55,7 @@ export const account = (id: string, name: string, defaultCurrency = 'EUR'): Acco
   description: null,
   defaultCurrency,
   hidden: false,
+  capabilities: full,
   createdAt: settings.updatedAt,
   updatedAt: settings.updatedAt,
 });
@@ -51,6 +76,7 @@ export function renderApp(ui: ReactElement, seed?: (client: QueryClient) => void
   client.setQueryData(keys.currencies, currencies);
   client.setQueryData(keys.accounts, accounts);
   client.setQueryData(keys.categories, categories);
+  client.setQueryData(keys.owners, owners);
   seed?.(client);
   return render(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">

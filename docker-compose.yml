@@ -43,6 +43,8 @@ services:
       # SMTP_USER: user
       # SMTP_PASSWORD: secret
       # SMTP_FROM: kitchen-table@example.com
+      # Let group invites create new accounts (default true); false = invitee needs an account.
+      # GROUP_INVITE_SIGNUP: 'true'
       LOG_LEVEL: info
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1']

@@ -7,7 +7,9 @@ import { useState, type FormEvent } from 'react';
 import { api, newId, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
 import { useCategories, useInvalidateData } from '../../lib/queries';
-import type { Category } from '../../lib/types';
+import type { Category, OwnerRef } from '../../lib/types';
+import { sameOwner } from '../money';
+import { OwnerSelect, useOwnerChoice } from '../owner-select';
 import { Button } from '../ui/button';
 import { ErrorText, Field } from '../ui/field';
 import { Input, Select } from '../ui/input';
@@ -17,7 +19,8 @@ export function CategoriesSection() {
   const t = useTranslations('settings');
   const errorText = useErrorText();
   const invalidate = useInvalidateData();
-  const categories = useCategories().data ?? [];
+  const { owners, current, choose } = useOwnerChoice();
+  const categories = (useCategories().data ?? []).filter((c) => !current || sameOwner(c, current));
   const [kind, setKind] = useState<'expense' | 'earning'>('expense');
   const [parentId, setParentId] = useState('');
   const [name, setName] = useState('');
@@ -29,12 +32,14 @@ export function CategoriesSection() {
       kind: Category['kind'];
       name: string;
       parentId: string | null;
+      owner?: OwnerRef | undefined;
       updatedAt?: string;
     }) =>
       unwrap(
         api.PUT('/api/v1/categories/{id}', {
           params: { path: { id: c.id } },
           body: {
+            ...c.owner,
             kind: c.kind,
             name: c.name,
             parentId: c.parentId,
@@ -53,8 +58,15 @@ export function CategoriesSection() {
 
   const add = (e: FormEvent) => {
     e.preventDefault();
+    if (!current) return;
     write.mutate(
-      { id: newId(), kind, name: name.trim(), parentId: parentId || null },
+      {
+        id: newId(),
+        kind,
+        name: name.trim(),
+        parentId: parentId || null,
+        owner: { ownerType: current.ownerType, ownerId: current.ownerId },
+      },
       { onSuccess: () => setName('') },
     );
   };
@@ -93,24 +105,28 @@ export function CategoriesSection() {
       ) : (
         <div className="flex items-center justify-between py-1 text-sm">
           <span>{c.name}</span>
-          {!c.system && (
+          {!c.system && (c.capabilities.write || c.capabilities.manage) && (
             <span className="flex">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('rename')}
-                onClick={() => setEditing({ id: c.id, name: c.name })}
-              >
-                <Pencil className="size-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('deleteCategory')}
-                onClick={() => remove.mutate(c.id)}
-              >
-                <Trash2 className="size-4" />
-              </Button>
+              {c.capabilities.write && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('rename')}
+                  onClick={() => setEditing({ id: c.id, name: c.name })}
+                >
+                  <Pencil className="size-4" />
+                </Button>
+              )}
+              {c.capabilities.manage && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('deleteCategory')}
+                  onClick={() => remove.mutate(c.id)}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
             </span>
           )}
         </div>
@@ -120,6 +136,9 @@ export function CategoriesSection() {
 
   return (
     <Section title={t('categories')}>
+      {owners.length > 1 && current && (
+        <OwnerSelect owners={owners} value={current} onChange={choose} />
+      )}
       {(['expense', 'earning'] as const).map((k) => (
         <div key={k}>
           <h3 className="text-sm font-medium text-muted-foreground">{t(`kind.${k}`)}</h3>
@@ -163,7 +182,11 @@ export function CategoriesSection() {
         </Field>
         <div className="col-span-2 flex flex-col gap-2">
           <ErrorText message={errorText(write.error ?? remove.error)} />
-          <Button type="submit" disabled={write.isPending} className="self-end">
+          <Button
+            type="submit"
+            disabled={write.isPending || !current?.capabilities.write}
+            className="self-end"
+          >
             {t('addCategory')}
           </Button>
         </div>

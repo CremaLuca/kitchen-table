@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useMe } from '../lib/queries';
+import { OwnerFilterProvider } from '../lib/owner-filter';
 import { MainNav } from './main-nav';
 import { TransactionEditorProvider, useTransactionEditor } from './transaction-editor';
 import { TopBar } from './top-bar';
@@ -20,13 +21,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <TransactionEditorProvider>
-      <UserPreferences />
-      <TopBar />
-      <MainNav />
-      <main className="px-3 pb-24 pt-16 md:pl-56 md:pr-4 md:pb-6">{children}</main>
-      <AddButton />
-    </TransactionEditorProvider>
+    <OwnerFilterProvider userId={me.id}>
+      <TransactionEditorProvider>
+        <UserPreferences />
+        <TopBar />
+        <MainNav />
+        <main className="px-3 pb-24 pt-16 md:pl-56 md:pr-4 md:pb-6">{children}</main>
+        <AddButton />
+      </TransactionEditorProvider>
+    </OwnerFilterProvider>
   );
 }
 

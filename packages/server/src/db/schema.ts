@@ -73,20 +73,6 @@ export const userSettings = pgTable(
   (t) => [check('user_settings_weekday', sql`${t.firstWeekday} between 0 and 6`)],
 );
 
-export const invites = pgTable('invites', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tokenHash: text('token_hash').notNull().unique(),
-  email: text('email'),
-  groupId: uuid('group_id'),
-  createdBy: text('created_by')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  expiresAt: tstz('expires_at').notNull(),
-  usedAt: tstz('used_at'),
-  usedBy: text('used_by').references(() => user.id, { onDelete: 'set null' }),
-  createdAt: createdAt(),
-});
-
 export const groups = pgTable('groups', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -99,6 +85,29 @@ export const groups = pgTable('groups', {
 
 export const GROUP_ROLES = ['admin', 'editor', 'viewer'] as const;
 export type GroupRole = (typeof GROUP_ROLES)[number];
+
+export const invites = pgTable(
+  'invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tokenHash: text('token_hash').notNull().unique(),
+    email: text('email'),
+    /** Set for group invites: the invitee joins this group with `role`. */
+    groupId: uuid('group_id').references(() => groups.id, { onDelete: 'cascade' }),
+    role: text('role').$type<Exclude<GroupRole, 'admin'>>(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    expiresAt: tstz('expires_at').notNull(),
+    usedAt: tstz('used_at'),
+    usedBy: text('used_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('invites_role', sql`${t.role} is null or ${t.role} in ('editor','viewer')`),
+    check('invites_group_role', sql`(${t.groupId} is null) = (${t.role} is null)`),
+  ],
+);
 
 export const memberships = pgTable(
   'memberships',
@@ -118,6 +127,21 @@ export const memberships = pgTable(
     check('memberships_role', sql`${t.role} in ('admin','editor','viewer')`),
   ],
 );
+
+/** One-time password-reset links the administrator creates for a user. */
+export const passwordResets = pgTable('password_resets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tokenHash: text('token_hash').notNull().unique(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  expiresAt: tstz('expires_at').notNull(),
+  usedAt: tstz('used_at'),
+  createdAt: createdAt(),
+});
 
 export const currencies = pgTable(
   'currencies',

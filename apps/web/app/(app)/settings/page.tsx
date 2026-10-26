@@ -10,6 +10,7 @@ import { ApiKeysSection } from '../../../components/settings/api-keys';
 import { CategoriesSection } from '../../../components/settings/categories';
 import { CurrenciesSection } from '../../../components/settings/currencies';
 import { ProfileSection } from '../../../components/settings/profile';
+import { SharingSection } from '../../../components/settings/sharing';
 
 export default function SettingsPage() {
   const t = useTranslations('settings');
@@ -20,6 +21,7 @@ export default function SettingsPage() {
       <PasswordSection />
       <CategoriesSection />
       <CurrenciesSection />
+      <SharingSection />
       <ApiKeysSection />
       <ExportSection />
       <SessionSection />

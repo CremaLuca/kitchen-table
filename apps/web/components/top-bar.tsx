@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
@@ -10,6 +10,7 @@ import { DropdownMenu } from 'radix-ui';
 import { Suspense } from 'react';
 import { api, unwrap } from '../lib/api';
 import { useMe } from '../lib/queries';
+import { OwnerFilterSelect } from './owner-filter-select';
 import { SearchBar } from './search-bar';
 
 const item =
@@ -39,6 +40,7 @@ export function TopBar() {
       <Suspense fallback={<div className="flex-1" />}>
         <SearchBar />
       </Suspense>
+      <OwnerFilterSelect />
       <DropdownMenu.Root>
         <DropdownMenu.Trigger
           aria-label={t('menu')}
@@ -56,6 +58,12 @@ export function TopBar() {
               <Link href="/settings">
                 <Settings className="size-4" />
                 {t('settings')}
+              </Link>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item asChild className={item}>
+              <Link href="/groups">
+                <Users className="size-4" />
+                {t('groups')}
               </Link>
             </DropdownMenu.Item>
             {me?.isAdmin && (

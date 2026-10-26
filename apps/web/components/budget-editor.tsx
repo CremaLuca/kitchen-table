@@ -7,9 +7,9 @@ import { useState, type FormEvent } from 'react';
 import { api, unwrap } from '../lib/api';
 import { useErrorText } from '../lib/hooks';
 import { useAccounts, useCategories, useCurrencies, useInvalidateData } from '../lib/queries';
-import type { Budget } from '../lib/types';
+import type { Budget, Owner } from '../lib/types';
 import { AmountInput } from './amount-input';
-import { CurrencySelect, useCurrencyPrecision } from './money';
+import { CurrencySelect, sameOwner, useCurrencyPrecision } from './money';
 import { Button } from './ui/button';
 import { ErrorText, Field } from './ui/field';
 import { Select } from './ui/input';
@@ -29,10 +29,12 @@ export function BudgetEditor({
   open,
   onOpenChange,
   budget,
+  owner,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   budget: Budget | null;
+  owner: Owner;
 }) {
   const t = useTranslations('budget');
   const tc = useTranslations('common');
@@ -41,7 +43,7 @@ export function BudgetEditor({
     <Sheet open={open} onOpenChange={onOpenChange} title={t('editorTitle')}>
       {open &&
         (ready ? (
-          <EditorForm budget={budget} onDone={() => onOpenChange(false)} />
+          <EditorForm budget={budget} owner={owner} onDone={() => onOpenChange(false)} />
         ) : (
           <p className="text-sm text-muted-foreground">{tc('loading')}</p>
         ))}
@@ -49,15 +51,26 @@ export function BudgetEditor({
   );
 }
 
-function EditorForm({ budget, onDone }: { budget: Budget | null; onDone: () => void }) {
+function EditorForm({
+  budget,
+  owner,
+  onDone,
+}: {
+  budget: Budget | null;
+  owner: Owner;
+  onDone: () => void;
+}) {
   const t = useTranslations('budget');
   const tc = useTranslations('common');
   const errorText = useErrorText();
   const invalidate = useInvalidateData();
-  const accounts = (useAccounts().data ?? []).filter((a) => !a.hidden);
-  const categories = (useCategories().data ?? []).filter((c) => c.kind === 'expense' && !c.system);
-  const currencies = useCurrencies().data ?? [];
-  const precisionOf = useCurrencyPrecision();
+  const ownerRef = { ownerType: owner.ownerType, ownerId: owner.ownerId };
+  const accounts = (useAccounts().data ?? []).filter((a) => !a.hidden && sameOwner(a, owner));
+  const categories = (useCategories().data ?? []).filter(
+    (c) => c.kind === 'expense' && !c.system && sameOwner(c, owner),
+  );
+  const currencies = (useCurrencies().data ?? []).filter((c) => sameOwner(c, owner));
+  const precisionOf = useCurrencyPrecision(owner);
 
   const defaultCurrency = accounts[0]?.defaultCurrency ?? currencies[0]?.code ?? '';
   const [periodicity, setPeriodicity] = useState<'monthly' | 'yearly'>(
@@ -89,6 +102,7 @@ function EditorForm({ budget, onDone }: { budget: Budget | null; onDone: () => v
     mutationFn: () =>
       unwrap(
         api.PUT('/api/v1/budget', {
+          params: { query: ownerRef },
           body: {
             periodicity,
             accountIds,
@@ -108,7 +122,7 @@ function EditorForm({ budget, onDone }: { budget: Budget | null; onDone: () => v
   });
 
   const remove = useMutation({
-    mutationFn: () => unwrap(api.DELETE('/api/v1/budget')),
+    mutationFn: () => unwrap(api.DELETE('/api/v1/budget', { params: { query: ownerRef } })),
     onSuccess: async () => {
       await invalidate();
       onDone();
@@ -174,6 +188,7 @@ function EditorForm({ budget, onDone }: { budget: Budget | null; onDone: () => v
             <CurrencySelect
               aria-label={t('currency')}
               value={item.currency}
+              owner={owner}
               onChange={(currency) => patch(item.key, { currency })}
             />
           </div>
@@ -218,7 +233,7 @@ function EditorForm({ budget, onDone }: { budget: Budget | null; onDone: () => v
       <ErrorText message={errorText(save.error ?? remove.error)} />
 
       <div className="flex gap-2">
-        {budget && (
+        {budget && owner.capabilities.manage && (
           <Button variant="outline" onClick={() => remove.mutate()} disabled={remove.isPending}>
             {t('delete')}
           </Button>

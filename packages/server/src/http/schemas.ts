@@ -38,7 +38,14 @@ export const ErrorSchema = z
   .openapi('Error');
 
 export const AmountSchema = z
-  .object({ currency: CurrencyCode, amount: MinorUnits })
+  .object({
+    currency: CurrencyCode,
+    amount: MinorUnits,
+    precision: z.number().int().optional().openapi({
+      description:
+        'Present only when owners you can see define this currency code with different precisions; such amounts are never added together',
+    }),
+  })
   .openapi('Amount');
 
 export const Language = z.enum(LANGUAGES);
@@ -47,12 +54,42 @@ export const Page = {
   cursor: z.string().max(200).optional(),
 };
 
+export const OwnerTypeSchema = z.enum(['user', 'group']);
+
+/** Narrows what a read shows to some owners; it can never widen access. */
+export const OwnersQuery = {
+  owners: z.string().max(2000).optional().openapi({
+    description:
+      'Comma-separated `user:<id>` / `group:<id>` to include. Omitted: everything you can read. Empty: only yourself. Owners you cannot read are ignored.',
+    example: 'user:abc,group:6f1c1b8e-0c2e-4d1e-9f3c-2f6a1f0b9a11',
+  }),
+};
+
+export const CapabilitiesSchema = z
+  .object({ write: z.boolean(), manage: z.boolean() })
+  .openapi('Capabilities', {
+    description: 'What you may do with this item: write = create/edit, manage = delete/restructure',
+  });
+
+export const OwnerRefSchema = z.object({ ownerType: OwnerTypeSchema, ownerId: z.string() });
+
+/** Optional on creates and owner-scoped routes; omitted means yourself. */
+export const OwnerInput = {
+  ownerType: OwnerTypeSchema.optional(),
+  ownerId: z.string().optional(),
+};
+
+export const OwnerQuerySchema = z.object(OwnerInput);
+
 export const CurrencySchema = z
   .object({
+    ownerType: OwnerTypeSchema,
+    ownerId: z.string(),
     code: z.string(),
     name: z.string(),
     precision: z.number().int(),
     isCustom: z.boolean(),
+    capabilities: CapabilitiesSchema,
     updatedAt: Instant,
   })
   .openapi('Currency');
@@ -60,12 +97,15 @@ export const CurrencySchema = z
 export const CategorySchema = z
   .object({
     id: Uuid,
+    ownerType: OwnerTypeSchema,
+    ownerId: z.string(),
     kind: z.enum(['expense', 'earning']),
     name: z.string(),
     parentId: Uuid.nullable(),
     system: z
       .boolean()
       .openapi({ description: 'System categories (Fees) cannot be edited or deleted' }),
+    capabilities: CapabilitiesSchema,
     updatedAt: Instant,
   })
   .openapi('Category');
@@ -73,13 +113,14 @@ export const CategorySchema = z
 export const AccountSchema = z
   .object({
     id: Uuid,
-    ownerType: z.enum(['user', 'group']),
+    ownerType: OwnerTypeSchema,
     ownerId: z.string(),
     name: z.string(),
     type: z.string(),
     description: z.string().nullable(),
     defaultCurrency: CurrencyCode,
     hidden: z.boolean(),
+    capabilities: CapabilitiesSchema,
     createdAt: Instant,
     updatedAt: Instant,
   })

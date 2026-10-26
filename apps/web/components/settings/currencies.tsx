@@ -7,7 +7,10 @@ import { useState, type FormEvent } from 'react';
 import { api, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
 import { keys, useCurrencies } from '../../lib/queries';
+import type { OwnerRef } from '../../lib/types';
 import { useQueryClient } from '@tanstack/react-query';
+import { sameOwner } from '../money';
+import { OwnerSelect, useOwnerChoice } from '../owner-select';
 import { Button } from '../ui/button';
 import { ErrorText, Field } from '../ui/field';
 import { Input } from '../ui/input';
@@ -17,7 +20,8 @@ export function CurrenciesSection() {
   const t = useTranslations('settings');
   const errorText = useErrorText();
   const client = useQueryClient();
-  const currencies = useCurrencies().data ?? [];
+  const { owners, current, choose } = useOwnerChoice();
+  const currencies = (useCurrencies().data ?? []).filter((c) => !current || sameOwner(c, current));
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [precision, setPrecision] = useState('2');
@@ -26,11 +30,19 @@ export function CurrenciesSection() {
   const refresh = () => client.invalidateQueries({ queryKey: keys.data });
 
   const save = useMutation({
-    mutationFn: (c: { code: string; name: string; precision: number; updatedAt?: string }) =>
+    mutationFn: (c: {
+      owner: OwnerRef;
+      code: string;
+      name: string;
+      precision: number;
+      updatedAt?: string;
+    }) =>
       unwrap(
         api.PUT('/api/v1/currencies/{code}', {
           params: { path: { code: c.code } },
           body: {
+            ownerType: c.owner.ownerType,
+            ownerId: c.owner.ownerId,
             name: c.name,
             precision: c.precision,
             ...(c.updatedAt ? { updatedAt: c.updatedAt } : {}),
@@ -41,15 +53,21 @@ export function CurrenciesSection() {
   });
 
   const remove = useMutation({
-    mutationFn: (c: string) =>
-      unwrap(api.DELETE('/api/v1/currencies/{code}', { params: { path: { code: c } } })),
+    mutationFn: (c: { owner: OwnerRef; code: string }) =>
+      unwrap(
+        api.DELETE('/api/v1/currencies/{code}', {
+          params: { path: { code: c.code }, query: { ...c.owner } },
+        }),
+      ),
     onSuccess: refresh,
   });
 
   const add = (e: FormEvent) => {
     e.preventDefault();
+    if (!current) return;
     save.mutate(
       {
+        owner: { ownerType: current.ownerType, ownerId: current.ownerId },
         code: code.trim().toUpperCase(),
         name: name.trim(),
         precision: Number(precision),
@@ -67,6 +85,9 @@ export function CurrenciesSection() {
 
   return (
     <Section title={t('currencies')}>
+      {owners.length > 1 && current && (
+        <OwnerSelect owners={owners} value={current} onChange={choose} />
+      )}
       <ul>
         {currencies.map((c) => (
           <li key={c.code} className="flex items-center justify-between py-1 text-sm">
@@ -76,29 +97,33 @@ export function CurrenciesSection() {
                 {t('precision')}: {c.precision}
               </span>
             </span>
-            {c.isCustom && (
+            {c.isCustom && (c.capabilities.write || c.capabilities.manage) && (
               <span className="flex">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('editCurrency')}
-                  onClick={() => {
-                    setCode(c.code);
-                    setName(c.name);
-                    setPrecision(String(c.precision));
-                    setUpdatedAt(c.updatedAt);
-                  }}
-                >
-                  <Pencil className="size-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('deleteCurrency')}
-                  onClick={() => remove.mutate(c.code)}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
+                {c.capabilities.write && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('editCurrency')}
+                    onClick={() => {
+                      setCode(c.code);
+                      setName(c.name);
+                      setPrecision(String(c.precision));
+                      setUpdatedAt(c.updatedAt);
+                    }}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                )}
+                {c.capabilities.manage && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('deleteCurrency')}
+                    onClick={() => remove.mutate({ owner: c, code: c.code })}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                )}
               </span>
             )}
           </li>
@@ -130,7 +155,11 @@ export function CurrenciesSection() {
         </Field>
         <div className="col-span-3 flex flex-col gap-2">
           <ErrorText message={errorText(save.error ?? remove.error)} />
-          <Button type="submit" disabled={save.isPending} className="self-end">
+          <Button
+            type="submit"
+            disabled={save.isPending || !current?.capabilities.write}
+            className="self-end"
+          >
             {t('addCurrency')}
           </Button>
         </div>

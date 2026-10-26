@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { AppDeps } from '../../context';
 import { assertAdmin } from '../../authz';
-import { UnauthorizedError, ValidationError } from '../../errors';
+import { TooManyRequestsError, UnauthorizedError, ValidationError } from '../../errors';
 import { createApiKey, listApiKeys, revokeApiKey } from '../../services/apikeys';
 import {
   getDefaultSettings,
@@ -12,10 +12,14 @@ import {
 import {
   acceptInvite,
   assertUsername,
+  completePasswordReset,
   createInvite,
+  createPasswordReset,
   createUser,
+  deleteUser,
   getUser,
   inspectInvite,
+  inspectPasswordReset,
   listInvites,
   listUsers,
   revokeInvite,
@@ -67,6 +71,16 @@ const CreatedInviteSchema = InviteSchema.extend({
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
+const CreatedPasswordResetSchema = z
+  .object({
+    username: z.string().nullable(),
+    name: z.string(),
+    expiresAt: Instant,
+    token: z.string().openapi({ description: 'Shown once; share the url with the user' }),
+    url: z.string(),
+  })
+  .openapi('CreatedPasswordReset');
+
 const LoginSchema = z.object({
   username: z.string().min(1).max(100),
   password: z.string().min(1).max(128),
@@ -93,6 +107,7 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
         400: json(ErrorSchema, 'Malformed request'),
         401: json(ErrorSchema, 'Wrong username or password'),
         403: json(ErrorSchema, 'Cross-origin request'),
+        429: json(ErrorSchema, 'Too many attempts; details.retryAfterSeconds says when to retry'),
       },
     }),
     async (c) => {
@@ -108,7 +123,13 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
           body: JSON.stringify(c.req.valid('json')),
         }),
       );
-      if (!res.ok) throw new UnauthorizedError('Invalid username or password');
+      if (!res.ok) {
+        if (res.status === 429) {
+          const retry = Number(res.headers.get('x-retry-after'));
+          throw new TooManyRequestsError(Number.isFinite(retry) && retry > 0 ? retry : undefined);
+        }
+        throw new UnauthorizedError('Invalid username or password');
+      }
       const { user } = (await res.json()) as { user: { id: string } };
       for (const cookie of res.headers.getSetCookie())
         c.header('set-cookie', cookie, { append: true });
@@ -302,13 +323,26 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
       summary: 'Check that an invite link is still usable',
       request: { params: z.object({ token: z.string().min(10).max(200) }) },
       responses: {
-        200: json(z.object({ email: z.string().nullable(), expiresAt: Instant }), 'Usable invite'),
+        200: json(
+          z.object({
+            email: z.string().nullable(),
+            expiresAt: Instant,
+            group: z
+              .object({ name: z.string(), role: z.enum(['editor', 'viewer']) })
+              .nullable()
+              .openapi({ description: 'Set for group invites' }),
+            allowsSignup: z.boolean().openapi({
+              description: 'false: the invitee must log in to an existing account and join',
+            }),
+          }),
+          'Usable invite',
+        ),
         404: json(ErrorSchema, 'Invalid, used or expired'),
       },
     }),
     async (c) => {
       const i = await inspectInvite(deps, c.req.valid('param').token);
-      return c.json({ email: i.email, expiresAt: i.expiresAt.toISOString() }, 200);
+      return c.json({ ...i, expiresAt: i.expiresAt.toISOString() }, 200);
     },
   );
 
@@ -324,6 +358,7 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
       },
       responses: {
         201: json(UserSchema, 'The new user'),
+        403: json(ErrorSchema, 'Group invite that cannot create accounts'),
         404: json(ErrorSchema, 'Invalid, used or expired'),
         409: json(ErrorSchema, 'Username taken'),
         422: json(ErrorSchema, 'Invalid input'),
@@ -334,6 +369,57 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
       assertUsername(body.username);
       const created = await acceptInvite(deps, c.req.valid('param').token, body);
       return c.json(serializeUser(created), 201);
+    },
+  );
+
+  // Public password-reset flow (links created by the administrator)
+  const resetToken = z.object({ token: z.string().min(10).max(200) });
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/password-resets/{token}',
+      tags: ['Password reset'],
+      summary: 'Check that a password-reset link is still usable',
+      request: { params: resetToken },
+      responses: {
+        200: json(
+          z.object({ username: z.string().nullable(), name: z.string(), expiresAt: Instant }),
+          'Usable link',
+        ),
+        404: json(ErrorSchema, 'Invalid, used or expired'),
+      },
+    }),
+    async (c) => {
+      const i = await inspectPasswordReset(deps, c.req.valid('param').token);
+      return c.json({ ...i, expiresAt: i.expiresAt.toISOString() }, 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/password-resets/{token}',
+      tags: ['Password reset'],
+      summary: 'Set a new password with a one-time reset link',
+      description: 'All sessions of the user end. Log in again afterwards.',
+      request: {
+        params: resetToken,
+        body: {
+          required: true,
+          content: {
+            'application/json': { schema: z.object({ password: z.string().min(8).max(128) }) },
+          },
+        },
+      },
+      responses: {
+        204: { description: 'Password changed' },
+        404: json(ErrorSchema, 'Invalid, used or expired'),
+      },
+    }),
+    async (c) => {
+      await completePasswordReset(deps, c.req.valid('param').token, c.req.valid('json').password);
+      return c.body(null, 204);
     },
   );
 
@@ -465,6 +551,68 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
       assertAdmin(c.get('actor'));
       await revokeInvite(deps, c.req.valid('param').id);
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'delete',
+      path: '/api/v1/admin/users/{id}',
+      tags: adminTag,
+      security,
+      summary: 'Delete a user',
+      description:
+        "Deletes the user's personal accounts, transactions, categories, currencies, budget, shares and keys, and removes their memberships. What they put into groups stays. A user who administers a group cannot be deleted until that group is. Transfers between a personal and a group account disappear with the personal account.",
+      request: { params: z.object({ id: z.string().min(1).max(100) }) },
+      responses: { 204: noContent, ...writeErrors },
+    }),
+    async (c) => {
+      await deleteUser(deps, c.get('actor'), c.req.valid('param').id);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/admin/users/{id}/password-reset',
+      tags: adminTag,
+      security,
+      summary: 'Create a one-time password-reset link for a user',
+      description:
+        'Replaces any earlier unused link of that user. No email is sent; hand the url over yourself.',
+      request: {
+        params: z.object({ id: z.string().min(1).max(100) }),
+        body: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: z.object({
+                expiresInHours: z
+                  .number()
+                  .int()
+                  .min(1)
+                  .max(24 * 7)
+                  .optional(),
+              }),
+            },
+          },
+        },
+      },
+      responses: { 201: json(CreatedPasswordResetSchema, 'The one-time link'), ...writeErrors },
+    }),
+    async (c) => {
+      const body = c.req.valid('json') as { expiresInHours?: number } | undefined;
+      const { info, token, url } = await createPasswordReset(
+        deps,
+        c.get('actor'),
+        c.req.valid('param').id,
+        body?.expiresInHours,
+      );
+      return c.json(
+        { username: info.username, name: info.name, expiresAt: info.expiresAt.toISOString(), token, url },
+        201,
+      );
     },
   );
 

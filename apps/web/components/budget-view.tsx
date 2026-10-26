@@ -2,23 +2,42 @@
 
 import { ChevronDown, ChevronRight, Pencil } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { todayIn } from '../lib/datetime';
 import { useBudget, useBudgetStatus, useCategories, useSettings } from '../lib/queries';
-import type { BudgetStatus } from '../lib/types';
+import type { BudgetStatus, Owner } from '../lib/types';
 import { BudgetBar } from './budget-bar';
 import { BudgetEditor } from './budget-editor';
 import { Money } from './money';
+import { OwnerSelect, useOwnerChoice } from './owner-select';
 import { Button } from './ui/button';
 
 type Row = BudgetStatus['rows'][number];
 
 export function BudgetView() {
+  const { owners, current, choose } = useOwnerChoice();
+  if (!current) return null;
+  return (
+    <Loaded
+      key={`${current.ownerType}:${current.ownerId}`}
+      owner={current}
+      switcher={
+        owners.length > 1 ? <OwnerSelect owners={owners} value={current} onChange={choose} /> : null
+      }
+    />
+  );
+}
+
+function Loaded({ owner, switcher }: { owner: Owner; switcher: ReactNode }) {
   const t = useTranslations('budget');
   const locale = useLocale();
   const timeZone = useSettings().data?.timezone;
-  const budget = useBudget();
-  const status = useBudgetStatus(timeZone ? todayIn(timeZone) : '', !!timeZone && !!budget.data);
+  const budget = useBudget(owner);
+  const status = useBudgetStatus(
+    timeZone ? todayIn(timeZone) : '',
+    !!timeZone && !!budget.data,
+    owner,
+  );
   const categories = useCategories().data ?? [];
   const [editing, setEditing] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -42,6 +61,7 @@ export function BudgetView() {
 
   return (
     <div className="flex flex-col gap-4">
+      {switcher}
       <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold">{t('title')}</h1>
@@ -52,7 +72,7 @@ export function BudgetView() {
             </p>
           )}
         </div>
-        {!budget.isLoading && (
+        {!budget.isLoading && owner.capabilities.write && (
           <Button variant="outline" onClick={() => setEditing(true)}>
             <Pencil className="size-4" />
             {budget.data ? t('edit') : t('create')}
@@ -101,7 +121,12 @@ export function BudgetView() {
         );
       })}
 
-      <BudgetEditor open={editing} onOpenChange={setEditing} budget={budget.data ?? null} />
+      <BudgetEditor
+        open={editing}
+        onOpenChange={setEditing}
+        budget={budget.data ?? null}
+        owner={owner}
+      />
     </div>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 import { useCategories } from '../lib/queries';
+import type { OwnerRef } from '../lib/types';
+import { sameOwner } from './money';
 import { Field } from './ui/field';
 import { Select } from './ui/input';
 
@@ -10,13 +12,17 @@ export function CategoryPicker({
   kind,
   value,
   onChange,
+  owner,
 }: {
   kind: 'expense' | 'earning';
   value: string;
   onChange: (id: string) => void;
+  /** Categories belong to the account's owner; only those can be assigned. */
+  owner?: OwnerRef | undefined;
 }) {
   const t = useTranslations('transaction');
-  const { data: all = [] } = useCategories();
+  const { data: everything = [] } = useCategories();
+  const all = owner ? everything.filter((c) => sameOwner(c, owner)) : everything;
   const top = all.filter((c) => c.kind === kind && !c.parentId && !c.system);
   const selected = all.find((c) => c.id === value);
   const parentId = selected ? (selected.parentId ?? selected.id) : '';

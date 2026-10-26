@@ -39,6 +39,11 @@ Out of scope for v1 (decided):
 - Balance adjustments cannot repeat; a skipped occurrence is a tombstone and stays skipped; detached occurrences survive bulk edits and deletes
 - A group has a single administrator (its creator, no transfer) who cannot leave, only delete the group; invites carry a viewer/editor role
 - Revoking a share removes access on the next request; the owner filter only narrows what the user may already see
+- Owner filter: `owners` query on reads (`user:<id>`, `group:<id>`); omitted = everything readable, empty = yourself only. The web app remembers the choice per user in the browser
+- A share limited to some accounts exposes only the categories and currencies those accounts use, never the owner's whole lists
+- Totals over several owners never add the same currency code with different precisions; such amounts carry `precision`
+- A user who administers a group cannot be deleted until the group is deleted; transfers between a deleted user's accounts and group accounts are deleted with the personal account
+- Password reset links are one-time, expire after 24 hours by default, replace earlier unused links and end all sessions of the user
 - Search keywords are written `_name:`, `_note:`, etc.; there is no legacy form without the underscore
 - Admin can create a one-time password-reset link and delete users (personal data deleted, memberships removed, group transactions kept)
 - Transfers are single-currency; the fee is in that currency

@@ -2,7 +2,7 @@
 
 Self-hosted, multi-user, multi-currency expense tracker. Product behavior: [kitchen-table.md](kitchen-table.md), decisions: [PRODUCT_SPEC.md](PRODUCT_SPEC.md), build plan: [plans/1-starting-plan.md](plans/1-starting-plan.md).
 
-Status: backend (domain, server, REST API, generated client) and the v1 web UI (calendar, budget, statistics, accounts, search, settings, admin) are implemented. Recurrence, groups, sharing, notifications and offline sync are not.
+Status: backend (domain, server, REST API, generated client) and the v1 web UI (calendar, budget, statistics, accounts, search, settings, admin) are implemented. Recurrence, groups, sharing (with the owner filter) and the admin tools (reset links, user deletion) are implemented. Notifications and offline sync are not.
 
 ## Layout
 

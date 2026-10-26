@@ -35,14 +35,14 @@ export interface BudgetInput {
 }
 
 export interface BudgetDto {
+  ownerType: OwnerRef['ownerType'];
+  ownerId: string;
   periodicity: Periodicity;
   accountIds: string[] | null;
   items: BudgetItemInput[];
   createdAt: Date;
   updatedAt: Date;
 }
-
-const userOwner = (actor: Actor): OwnerRef => ({ ownerType: 'user', ownerId: actor.userId });
 
 const itemKey = (i: BudgetItemInput) => `${i.categoryId ?? ''}|${i.currency}|${i.amount}`;
 
@@ -62,6 +62,8 @@ async function load(ctx: ServiceContext, owner: OwnerRef) {
 }
 
 const toDto = (b: NonNullable<Awaited<ReturnType<typeof load>>>): BudgetDto => ({
+  ownerType: b.budget.ownerType,
+  ownerId: b.budget.ownerId,
   periodicity: b.budget.periodicity,
   accountIds: b.budget.accountIds,
   items: b.items,
@@ -69,8 +71,11 @@ const toDto = (b: NonNullable<Awaited<ReturnType<typeof load>>>): BudgetDto => (
   updatedAt: b.budget.updatedAt,
 });
 
-export async function getBudget(ctx: ServiceContext, actor: Actor): Promise<BudgetDto> {
-  const owner = userOwner(actor);
+export async function getBudget(
+  ctx: ServiceContext,
+  actor: Actor,
+  owner: OwnerRef,
+): Promise<BudgetDto> {
   assertCan(actor, 'read', owner);
   const found = await load(ctx, owner);
   if (!found) throw new NotFoundError('No budget defined');
@@ -80,9 +85,9 @@ export async function getBudget(ctx: ServiceContext, actor: Actor): Promise<Budg
 export async function putBudget(
   ctx: ServiceContext,
   actor: Actor,
+  owner: OwnerRef,
   input: BudgetInput,
 ): Promise<BudgetDto> {
-  const owner = userOwner(actor);
   assertCan(actor, 'write', owner);
 
   const cats = await ctx.db
@@ -103,10 +108,17 @@ export async function putBudget(
     throw new ValidationError('unknown_currency', `Unknown currency ${unknown.currency}`);
 
   const { active } = await accountScope(ctx, actor);
-  const own = new Set(active.filter((a) => a.ownerId === owner.ownerId).map((a) => a.id));
+  const own = new Set(
+    active
+      .filter((a) => a.ownerType === owner.ownerType && a.ownerId === owner.ownerId)
+      .map((a) => a.id),
+  );
   const accountIds = input.accountIds ?? null;
   if (accountIds && accountIds.some((id) => !own.has(id))) {
-    throw new ValidationError('unknown_account', 'Budget accounts must be your visible accounts');
+    throw new ValidationError(
+      'unknown_account',
+      'Budget accounts must be accounts of the budget owner',
+    );
   }
 
   const now = ctx.now();
@@ -150,8 +162,11 @@ export async function putBudget(
   return toDto((await load(ctx, owner))!);
 }
 
-export async function deleteBudget(ctx: ServiceContext, actor: Actor): Promise<void> {
-  const owner = userOwner(actor);
+export async function deleteBudget(
+  ctx: ServiceContext,
+  actor: Actor,
+  owner: OwnerRef,
+): Promise<void> {
   assertCan(actor, 'manage', owner);
   const found = await load(ctx, owner);
   if (!found) throw new NotFoundError('No budget defined');
@@ -169,9 +184,9 @@ export interface BudgetStatusResult {
 export async function getBudgetStatus(
   ctx: ServiceContext,
   actor: Actor,
+  owner: OwnerRef,
   date?: LocalDate,
 ): Promise<BudgetStatusResult> {
-  const owner = userOwner(actor);
   assertCan(actor, 'read', owner);
   const found = await load(ctx, owner);
   if (!found) throw new NotFoundError('No budget defined');
@@ -180,7 +195,7 @@ export async function getBudgetStatus(
   const { start, end } = budgetPeriod(found.budget.periodicity, today);
 
   const { active } = await accountScope(ctx, actor);
-  const mine = active.filter((a) => a.ownerId === owner.ownerId);
+  const mine = active.filter((a) => a.ownerType === owner.ownerType && a.ownerId === owner.ownerId);
   const included = found.budget.accountIds
     ? mine.filter((a) => found.budget.accountIds!.includes(a.id))
     : mine;

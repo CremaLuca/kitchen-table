@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { addDays } from '@kitchen-table/domain';
 import { todayIn } from '../lib/datetime';
+import { ownerKey, useOwnerFilter } from '../lib/owner-filter-context';
 import { useAccounts, useBalances, useSettings } from '../lib/queries';
 import type { Account } from '../lib/types';
 import { AccountSheet } from './account-sheet';
@@ -25,7 +26,10 @@ function Loaded({ timeZone }: { timeZone: string }) {
   const [asOf, setAsOf] = useState(() => addDays(today, 30));
   const [editing, setEditing] = useState<{ account: Account | null } | null>(null);
   const openEditor = useTransactionEditor();
-  const accounts = useAccounts().data ?? [];
+  const { selected } = useOwnerFilter();
+  const accounts = (useAccounts().data ?? []).filter(
+    (a) => selected === null || selected.includes(ownerKey(a)),
+  );
   const { data: balances } = useBalances(asOf);
 
   const byType = new Map<string, Account[]>();
@@ -60,7 +64,7 @@ function Loaded({ timeZone }: { timeZone: string }) {
           <h2 className="mb-1 text-sm font-semibold">{t('netWorth')}</h2>
           {balances.netWorth.length === 0 && <p className="text-sm text-muted-foreground">—</p>}
           {balances.netWorth.map((b) => (
-            <BalanceLine key={b.currency} b={b} />
+            <BalanceLine key={`${b.currency}|${b.precision ?? ''}`} b={b} />
           ))}
         </section>
       )}
@@ -98,7 +102,7 @@ function Loaded({ timeZone }: { timeZone: string }) {
                 </Button>
               </div>
               {balanceOf(a.id).map((b) => (
-                <BalanceLine key={b.currency} b={b} />
+                <BalanceLine key={`${b.currency}|${b.precision ?? ''}`} b={b} />
               ))}
             </article>
           ))}
@@ -114,17 +118,21 @@ function Loaded({ timeZone }: { timeZone: string }) {
   );
 }
 
-function BalanceLine({ b }: { b: { currency: string; current: string; projected: string } }) {
+function BalanceLine({
+  b,
+}: {
+  b: { currency: string; precision?: number | undefined; current: string; projected: string };
+}) {
   const t = useTranslations('accounts');
   return (
     <div className="flex items-baseline justify-between gap-2 text-sm">
       <span>
         <span className="text-xs text-muted-foreground">{t('current')} </span>
-        <Money amount={b.current} currency={b.currency} />
+        <Money amount={b.current} currency={b.currency} precision={b.precision} />
       </span>
       <span>
         <span className="text-xs text-muted-foreground">{t('projected')} </span>
-        <Money amount={b.projected} currency={b.currency} />
+        <Money amount={b.projected} currency={b.currency} precision={b.precision} />
       </span>
     </div>
   );

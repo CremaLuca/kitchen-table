@@ -6,8 +6,10 @@ import type { AppDeps } from '../context';
 import { user } from '../db/auth-schema';
 import { toAppError, UnauthorizedError } from '../errors';
 import { registerAccountRoutes } from './routes/account';
+import { registerGroups } from './routes/groups';
 import { registerReference } from './routes/reference';
 import { registerReports } from './routes/reports';
+import { registerShares } from './routes/shares';
 import { registerTransactions } from './routes/transactions';
 import { assertSameOrigin, type AppEnv } from './helpers';
 
@@ -15,6 +17,7 @@ const PUBLIC_PATHS = [
   /^\/api\/v1\/health$/,
   /^\/api\/v1\/openapi\.json$/,
   /^\/api\/v1\/invites\//,
+  /^\/api\/v1\/password-resets\//,
   /^\/api\/v1\/auth\/login$/,
 ];
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -98,6 +101,8 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
 
   registerAccountRoutes(app, deps);
   registerReference(app, deps);
+  registerGroups(app, deps);
+  registerShares(app, deps);
   registerTransactions(app, deps);
   registerReports(app, deps);
 

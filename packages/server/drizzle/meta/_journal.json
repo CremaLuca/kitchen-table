@@ -15,6 +15,20 @@
       "when": 1793004645451,
       "tag": "0001_recurrence",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793006445990,
+      "tag": "0002_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793008381663,
+      "tag": "0003_password_resets",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { assertCan, can, ownerPredicate, type Actor, type OwnerRef } from '../authz';
+import { assertCan, can, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite, sameValues } from '../concurrency';
 import type { ServiceContext } from '../context';
-import { accounts, budgets, transactions } from '../db/schema';
+import { accounts, budgets, shares, transactions } from '../db/schema';
 import { NotFoundError, ValidationError } from '../errors';
 import { precisionsFor } from './currencies';
+import { readableAccounts } from './visibility';
 
 export type AccountRow = typeof accounts.$inferSelect;
 
@@ -23,7 +24,7 @@ export async function listAccounts(ctx: ServiceContext, actor: Actor): Promise<A
   const rows = await ctx.db
     .select()
     .from(accounts)
-    .where(ownerPredicate(accounts, actor))
+    .where(readableAccounts(actor))
     .orderBy(accounts.type, accounts.name);
   return rows.filter((a) => can(actor, 'read', { ...a, accountId: a.id }));
 }
@@ -105,6 +106,16 @@ export async function deleteAccount(ctx: ServiceContext, actor: Actor, id: strin
       .update(budgets)
       .set({ accountIds: sql`array_remove(${budgets.accountIds}, ${id}::uuid)` })
       .where(and(eq(budgets.ownerType, account.ownerType), eq(budgets.ownerId, account.ownerId)));
+    if (account.ownerType === 'user') {
+      // A share left without accounts would grant nothing, so it goes away.
+      await tx
+        .update(shares)
+        .set({ accountIds: sql`array_remove(${shares.accountIds}, ${id}::uuid)` })
+        .where(eq(shares.ownerUserId, account.ownerId));
+      await tx
+        .delete(shares)
+        .where(and(eq(shares.ownerUserId, account.ownerId), sql`cardinality(${shares.accountIds}) = 0`));
+    }
     await tx.delete(accounts).where(eq(accounts.id, id));
   });
 }

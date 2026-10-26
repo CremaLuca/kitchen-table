@@ -356,7 +356,15 @@ async function buildValues(
       );
       const fee = input.fee ?? 0n;
       need(fee >= 0n, 'invalid_fee', 'Fee cannot be negative');
-      await loadAccount(ctx, actor, input.destinationAccountId!, 'write');
+      const destination = await loadAccount(ctx, actor, input.destinationAccountId!, 'write');
+      if (destination.ownerType !== account.ownerType || destination.ownerId !== account.ownerId) {
+        const destPrecisions = await precisionsFor(ctx.db, destination);
+        need(
+          destPrecisions.get(input.currency) === precisions.get(input.currency),
+          'currency_mismatch',
+          `Both owners need ${input.currency} with the same precision`,
+        );
+      }
       return {
         ...base,
         amount: input.amount!,
@@ -418,7 +426,11 @@ export async function upsertTransaction(
 ): Promise<{ dto: TransactionDto; created: boolean }> {
   const [peek] = await ctx.db.select().from(transactions).where(eq(transactions.id, id));
   if (peek?.skipped) throw new NotFoundError();
-  if (peek) await loadAccount(ctx, actor, peek.accountId, 'write');
+  if (peek) {
+    await loadAccount(ctx, actor, peek.accountId, 'write');
+    if (peek.destinationAccountId)
+      await loadAccount(ctx, actor, peek.destinationAccountId, 'write');
+  }
   const account = await loadAccount(ctx, actor, input.accountId, 'write');
   const precisions = await precisionsFor(ctx.db, account);
   const values: TxValues = await buildValues(ctx, actor, id, input, account, precisions);
@@ -495,6 +507,7 @@ export async function deleteTransaction(
   const [row] = await ctx.db.select().from(transactions).where(eq(transactions.id, id));
   if (!row || row.skipped) throw new NotFoundError();
   await loadAccount(ctx, actor, row.accountId, 'write');
+  if (row.destinationAccountId) await loadAccount(ctx, actor, row.destinationAccountId, 'write');
   const now = ctx.now();
   await ctx.db.transaction(async (tx) => {
     const [cur] = await tx.select().from(transactions).where(eq(transactions.id, id)).for('update');

@@ -1,4 +1,5 @@
 import type { z } from '@hono/zod-openapi';
+import { capabilitiesOf, type Actor } from '../authz';
 import type { AccountRow } from '../services/accounts';
 import type { ApiKeyDto } from '../services/apikeys';
 import type { CategoryRow } from '../services/categories';
@@ -19,24 +20,36 @@ import type {
 const iso = (d: Date) => d.toISOString();
 const str = (v: bigint | null) => (v === null ? null : v.toString());
 
-export const serializeCurrency = (r: CurrencyRow): z.infer<typeof CurrencySchema> => ({
+export const serializeCurrency = (
+  r: CurrencyRow,
+  actor: Actor,
+): z.infer<typeof CurrencySchema> => ({
+  ownerType: r.ownerType,
+  ownerId: r.ownerId,
   code: r.code,
   name: r.name,
   precision: r.precision,
   isCustom: r.isCustom,
+  capabilities: capabilitiesOf(actor, r),
   updatedAt: iso(r.updatedAt),
 });
 
-export const serializeCategory = (r: CategoryRow): z.infer<typeof CategorySchema> => ({
+export const serializeCategory = (
+  r: CategoryRow,
+  actor: Actor,
+): z.infer<typeof CategorySchema> => ({
   id: r.id,
+  ownerType: r.ownerType,
+  ownerId: r.ownerId,
   kind: r.kind,
   name: r.name,
   parentId: r.parentId,
   system: r.systemKey !== null,
+  capabilities: capabilitiesOf(actor, r),
   updatedAt: iso(r.updatedAt),
 });
 
-export const serializeAccount = (r: AccountRow): z.infer<typeof AccountSchema> => ({
+export const serializeAccount = (r: AccountRow, actor: Actor): z.infer<typeof AccountSchema> => ({
   id: r.id,
   ownerType: r.ownerType,
   ownerId: r.ownerId,
@@ -45,6 +58,7 @@ export const serializeAccount = (r: AccountRow): z.infer<typeof AccountSchema> =
   description: r.description,
   defaultCurrency: r.defaultCurrency,
   hidden: r.hidden,
+  capabilities: capabilitiesOf(actor, { ...r, accountId: r.id }),
   createdAt: iso(r.createdAt),
   updatedAt: iso(r.updatedAt),
 });
@@ -94,5 +108,9 @@ export const serializeApiKey = (k: ApiKeyDto): z.infer<typeof ApiKeySchema> => (
   expiresAt: k.expiresAt ? iso(k.expiresAt) : null,
 });
 
-export const amounts = (list: { currency: string; amount: bigint }[]) =>
-  list.map((a) => ({ currency: a.currency, amount: a.amount.toString() }));
+export const amounts = (list: { currency: string; amount: bigint; precision?: number }[]) =>
+  list.map((a) => ({
+    currency: a.currency,
+    amount: a.amount.toString(),
+    ...(a.precision === undefined ? {} : { precision: a.precision }),
+  }));

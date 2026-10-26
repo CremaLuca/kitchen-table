@@ -1,4 +1,5 @@
 import { parseMinorUnits } from '@kitchen-table/domain';
+import { narrowActor, parseOwnerFilter, resolveOwner } from '../../authz';
 import { listAccounts, upsertAccount, deleteAccount } from '../../services/accounts';
 import { deleteCategory, listCategories, upsertCategory } from '../../services/categories';
 import { deleteCurrency, listCurrencies, upsertCurrency } from '../../services/currencies';
@@ -22,11 +23,12 @@ import {
   CurrencySchema,
   Instant,
   MinorUnits,
+  OwnerInput,
+  OwnerQuerySchema,
+  OwnersQuery,
   Uuid,
   z,
 } from '../schemas';
-
-const userOwner = (userId: string) => ({ ownerType: 'user' as const, ownerId: userId });
 
 export function registerReference(app: App, deps: AppDeps): void {
   // Currencies
@@ -36,14 +38,22 @@ export function registerReference(app: App, deps: AppDeps): void {
       path: '/api/v1/currencies',
       tags: ['Currencies'],
       security,
+      request: { query: z.object(OwnersQuery) },
       responses: {
         200: json(z.array(CurrencySchema), 'Currencies visible to you'),
         ...lookupErrors,
       },
     }),
     async (c) => {
-      const rows = await listCurrencies(deps, c.get('actor'));
-      return c.json(rows.map(serializeCurrency), 200);
+      const actor = c.get('actor');
+      const rows = await listCurrencies(
+        deps,
+        narrowActor(actor, parseOwnerFilter(c.req.valid('query').owners)),
+      );
+      return c.json(
+        rows.map((r) => serializeCurrency(r, actor)),
+        200,
+      );
     },
   );
 
@@ -63,6 +73,7 @@ export function registerReference(app: App, deps: AppDeps): void {
           content: {
             'application/json': {
               schema: z.object({
+                ...OwnerInput,
                 name: z.string().min(1).max(100),
                 precision: z.number().int().min(0).max(18),
                 updatedAt: Instant.optional(),
@@ -76,14 +87,9 @@ export function registerReference(app: App, deps: AppDeps): void {
     async (c) => {
       const actor = c.get('actor');
       const { code } = c.req.valid('param');
-      const row = await upsertCurrency(
-        deps,
-        actor,
-        userOwner(actor.userId),
-        code,
-        c.req.valid('json'),
-      );
-      return c.json(serializeCurrency(row), 200);
+      const body = c.req.valid('json');
+      const row = await upsertCurrency(deps, actor, resolveOwner(actor, body), code, body);
+      return c.json(serializeCurrency(row, actor), 200);
     },
   );
 
@@ -93,12 +99,17 @@ export function registerReference(app: App, deps: AppDeps): void {
       path: '/api/v1/currencies/{code}',
       tags: ['Currencies'],
       security,
-      request: { params: z.object({ code: z.string() }) },
+      request: { params: z.object({ code: z.string() }), query: OwnerQuerySchema },
       responses: { 204: noContent, ...writeErrors },
     }),
     async (c) => {
       const actor = c.get('actor');
-      await deleteCurrency(deps, actor, userOwner(actor.userId), c.req.valid('param').code);
+      await deleteCurrency(
+        deps,
+        actor,
+        resolveOwner(actor, c.req.valid('query')),
+        c.req.valid('param').code,
+      );
       return c.body(null, 204);
     },
   );
@@ -110,12 +121,23 @@ export function registerReference(app: App, deps: AppDeps): void {
       path: '/api/v1/categories',
       tags: ['Categories'],
       security,
+      request: { query: z.object(OwnersQuery) },
       responses: {
         200: json(z.array(CategorySchema), 'Categories visible to you'),
         ...lookupErrors,
       },
     }),
-    async (c) => c.json((await listCategories(deps, c.get('actor'))).map(serializeCategory), 200),
+    async (c) => {
+      const actor = c.get('actor');
+      const rows = await listCategories(
+        deps,
+        narrowActor(actor, parseOwnerFilter(c.req.valid('query').owners)),
+      );
+      return c.json(
+        rows.map((r) => serializeCategory(r, actor)),
+        200,
+      );
+    },
   );
 
   app.openapi(
@@ -132,6 +154,7 @@ export function registerReference(app: App, deps: AppDeps): void {
           content: {
             'application/json': {
               schema: z.object({
+                ...OwnerInput,
                 kind: z.enum(['expense', 'earning']),
                 name: z.string().min(1).max(100),
                 parentId: Uuid.nullish(),
@@ -145,14 +168,15 @@ export function registerReference(app: App, deps: AppDeps): void {
     }),
     async (c) => {
       const actor = c.get('actor');
+      const body = c.req.valid('json');
       const row = await upsertCategory(
         deps,
         actor,
-        userOwner(actor.userId),
+        resolveOwner(actor, body),
         c.req.valid('param').id,
-        c.req.valid('json'),
+        body,
       );
-      return c.json(serializeCategory(row), 200);
+      return c.json(serializeCategory(row, actor), 200);
     },
   );
 
@@ -179,9 +203,20 @@ export function registerReference(app: App, deps: AppDeps): void {
       path: '/api/v1/accounts',
       tags: ['Accounts'],
       security,
+      request: { query: z.object(OwnersQuery) },
       responses: { 200: json(z.array(AccountSchema), 'Accounts visible to you'), ...lookupErrors },
     }),
-    async (c) => c.json((await listAccounts(deps, c.get('actor'))).map(serializeAccount), 200),
+    async (c) => {
+      const actor = c.get('actor');
+      const rows = await listAccounts(
+        deps,
+        narrowActor(actor, parseOwnerFilter(c.req.valid('query').owners)),
+      );
+      return c.json(
+        rows.map((r) => serializeAccount(r, actor)),
+        200,
+      );
+    },
   );
 
   app.openapi(
@@ -198,6 +233,7 @@ export function registerReference(app: App, deps: AppDeps): void {
           content: {
             'application/json': {
               schema: z.object({
+                ...OwnerInput,
                 name: z.string().min(1).max(100),
                 type: z.string().min(1).max(50),
                 description: z.string().max(1000).nullish(),
@@ -221,7 +257,7 @@ export function registerReference(app: App, deps: AppDeps): void {
       const row = await upsertAccount(
         deps,
         actor,
-        userOwner(actor.userId),
+        resolveOwner(actor, body),
         c.req.valid('param').id,
         {
           ...body,
@@ -229,7 +265,7 @@ export function registerReference(app: App, deps: AppDeps): void {
             body.initialBalance === undefined ? undefined : parseMinorUnits(body.initialBalance),
         },
       );
-      return c.json(serializeAccount(row), 200);
+      return c.json(serializeAccount(row, actor), 200);
     },
   );
 
@@ -263,13 +299,17 @@ export function registerReference(app: App, deps: AppDeps): void {
         query: z.object({
           kind: z.enum(['name', 'tag', 'accountType']),
           q: z.string().max(100).optional(),
+          ...OwnersQuery,
         }),
       },
       responses: { 200: json(z.array(z.string()), 'Matching values'), ...authErrors },
     }),
     async (c) => {
-      const { kind, q } = c.req.valid('query');
-      return c.json(await suggest(deps, c.get('actor'), kind, q), 200);
+      const { kind, q, owners } = c.req.valid('query');
+      return c.json(
+        await suggest(deps, narrowActor(c.get('actor'), parseOwnerFilter(owners)), kind, q),
+        200,
+      );
     },
   );
 }

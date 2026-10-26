@@ -1,9 +1,10 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { assertCan, ownerPredicate, type Actor, type OwnerRef } from '../authz';
+import { assertCan, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite, sameValues } from '../concurrency';
 import type { ServiceContext } from '../context';
 import { categories, repetitions, transactions, type CategoryKind } from '../db/schema';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors';
+import { readableCategories } from './visibility';
 
 export type CategoryRow = typeof categories.$inferSelect;
 
@@ -18,7 +19,7 @@ export async function listCategories(ctx: ServiceContext, actor: Actor): Promise
   return ctx.db
     .select()
     .from(categories)
-    .where(ownerPredicate(categories, actor))
+    .where(readableCategories(actor))
     .orderBy(categories.kind, categories.name);
 }
 

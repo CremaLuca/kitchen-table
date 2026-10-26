@@ -3,7 +3,7 @@
 Plans 1-3 done. Order: features first (recurrence, groups, sharing), then polish, verification, then email/push/offline.
 Every phase ends green on `pnpm check`; contract changes run `pnpm openapi:generate`.
 
-Status: Phase 0 done. Phase 1 done except the e2e flow (create / edit-scope / skip); `pnpm check` green at 280 tests. Next: Phase 2.
+Status: Phase 0 done. Phase 1 done except the e2e flow (create / edit-scope / skip). Phase 2 done (server + web), no e2e flow yet. Phase 3 and Phase 4 done (server + web, unit and API tests); no e2e flows yet. Next: Phase 5.
 
 ## Decisions
 
@@ -16,12 +16,19 @@ Status: Phase 0 done. Phase 1 done except the e2e flow (create / edit-scope / sk
 - Cross-owner transfer needs write on both accounts.
 - Mixed-owner totals grouped by (code, precision).
 - Budget view: owner switcher (me / each group), one budget per owner.
+- Group invites may create accounts; env `GROUP_INVITE_SIGNUP` (default `true`) turns that off, then the invitee must log in and use `POST /join/{token}`.
+- Owner is explicit: `ownerType`/`ownerId` in the body of account, category and currency creates, in the query of currency delete and the budget routes; omitted = yourself. Responses carry owner and `capabilities` (`write`, `manage`).
+- Group deletion also removes transfers that touch its accounts (they cascade with the account).
 - Admin: one-time password-reset link; delete user (personal data cascades, memberships removed, group transactions kept).
 - Last phase: SMTP (nodemailer), web push, offline (service worker + IndexedDB queue, last-write-wins by `updatedAt`, read cache).
+- Owner filter: `owners` query param on lists and reports (omitted = all readable, empty = yourself only); stored per user in the browser (localStorage), never server-side.
+- Limited shares expose only the categories and currencies their accounts use (plus parents and system categories).
+- Precision clash: amounts get an optional `precision` only when visible owners define a code differently; statistics take an optional `precision` query (lowest by default).
+- User deletion is refused while the user administers a group. Password reset: `password_resets` table, 24 h default expiry, `/reset/{token}` page.
+- Login throttling returns 429 `too_many_requests` with `details.retryAfterSeconds`.
 
 ## Open
 
-- Group invite creating accounts lets group admins add users beyond app admin. Option: env flag (default on) to disable. Decide before Phase 2.
 - Phase 7 may be split into its own plan if 1-6 grow too large.
 
 ## Phase 0 - Spec housekeeping

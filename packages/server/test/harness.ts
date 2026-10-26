@@ -100,10 +100,15 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function startTestApp(startAt = new Date('2026-10-25T12:00:00Z')): Promise<TestApp> {
+export async function startTestApp(
+  startAt = new Date('2026-10-25T12:00:00Z'),
+  env: Record<string, string> = {},
+): Promise<TestApp> {
   const handle = await createTestHandle();
   const clock = { now: startAt };
-  const rt = await createRuntimeOn(handle, loadConfig(testEnv()), { now: () => clock.now });
+  const rt = await createRuntimeOn(handle, loadConfig({ ...testEnv(), ...env }), {
+    now: () => clock.now,
+  });
 
   const clientFor = async (userId: string) => {
     const key = await createApiKey(rt.deps, userId, { name: 'test' });

@@ -20,3 +20,15 @@ export type User = S['User'];
 export type Invite = S['Invite'];
 export type ApiKey = S['ApiKey'];
 export type Amount = S['Amount'];
+export type Owner = S['Owner'];
+export type Group = S['Group'];
+export type GroupMember = S['GroupMember'];
+export type GroupInvite = S['GroupInvite'];
+export type CreatedGroupInvite = S['CreatedGroupInvite'];
+export type UserRef = S['UserRef'];
+
+/** Who owns a row: a user or a group. */
+export interface OwnerRef {
+  ownerType: 'user' | 'group';
+  ownerId: string;
+}

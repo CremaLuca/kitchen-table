@@ -2,6 +2,8 @@
 
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, unwrap } from './api';
+import { useOwnerFilter } from './owner-filter-context';
+import type { OwnerRef } from './types';
 
 /** Query keys. Account-data keys live under "data" so one call refetches them all after a write. */
 export const keys = {
@@ -11,19 +13,34 @@ export const keys = {
   currencies: ['data', 'currencies'] as const,
   accounts: ['data', 'accounts'] as const,
   categories: ['data', 'categories'] as const,
-  calendar: (month: string) => ['data', 'calendar', month] as const,
-  transactions: (from: string, to: string) => ['data', 'transactions', from, to] as const,
-  budget: ['data', 'budget'] as const,
-  budgetStatus: (date: string) => ['data', 'budgetStatus', date] as const,
-  statistics: (currency: string, from: string, to: string) =>
-    ['data', 'statistics', currency, from, to] as const,
-  balances: (asOf: string) => ['data', 'balances', asOf] as const,
-  search: (q: string) => ['data', 'search', q] as const,
+  owners: ['data', 'owners'] as const,
+  groups: ['data', 'groups'] as const,
+  group: (id: string) => ['data', 'groups', id] as const,
+  groupMembers: (id: string) => ['data', 'groups', id, 'members'] as const,
+  groupInvites: (id: string) => ['data', 'groups', id, 'invites'] as const,
+  calendar: (month: string, owners?: string) => ['data', 'calendar', month, owners] as const,
+  transactions: (from: string, to: string, owners?: string) =>
+    ['data', 'transactions', from, to, owners] as const,
+  budget: (owner?: OwnerRef) => ['data', 'budget', owner?.ownerType, owner?.ownerId] as const,
+  budgetStatus: (date: string, owner?: OwnerRef) =>
+    ['data', 'budgetStatus', date, owner?.ownerType, owner?.ownerId] as const,
+  statistics: (currency: string, from: string, to: string, owners?: string) =>
+    ['data', 'statistics', currency, from, to, owners] as const,
+  balances: (asOf: string, owners?: string) => ['data', 'balances', asOf, owners] as const,
+  search: (q: string, owners?: string) => ['data', 'search', q, owners] as const,
+  shares: ['data', 'shares'] as const,
   apiKeys: ['apiKeys'] as const,
   adminUsers: ['admin', 'users'] as const,
   adminInvites: ['admin', 'invites'] as const,
   adminDefaults: ['admin', 'defaults'] as const,
 };
+
+/** Query parameters naming an owner; none means yourself. Extra fields of richer owner objects are dropped. */
+const ownerQuery = (owner?: OwnerRef) =>
+  owner ? { ownerType: owner.ownerType, ownerId: owner.ownerId } : {};
+
+/** The `owners` parameter of the current owner filter; nothing when it does not narrow. */
+const ownersQuery = (param: string | undefined) => (param === undefined ? {} : { owners: param });
 
 export const useMe = () =>
   useQuery({ queryKey: keys.me, queryFn: () => unwrap(api.GET('/api/v1/me')), staleTime: 300_000 });
@@ -49,24 +66,33 @@ export const useAccounts = () =>
 export const useCategories = () =>
   useQuery({ queryKey: keys.categories, queryFn: () => unwrap(api.GET('/api/v1/categories')) });
 
-export const useCalendar = (month: string) =>
-  useQuery({
-    queryKey: keys.calendar(month),
-    queryFn: () => unwrap(api.GET('/api/v1/calendar', { params: { query: { month } } })),
+export const useCalendar = (month: string) => {
+  const { param, ready } = useOwnerFilter();
+  return useQuery({
+    queryKey: keys.calendar(month, param),
+    enabled: ready,
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/calendar', { params: { query: { month, ...ownersQuery(param) } } }),
+      ),
     placeholderData: (previous) => previous,
   });
+};
 
-export const useTransactions = (from: string, to: string, enabled = true) =>
-  useQuery({
-    queryKey: keys.transactions(from, to),
-    enabled,
+export const useTransactions = (from: string, to: string, enabled = true) => {
+  const { param, ready } = useOwnerFilter();
+  return useQuery({
+    queryKey: keys.transactions(from, to, param),
+    enabled: enabled && ready,
     queryFn: async () => {
       const items = [];
       let cursor: string | undefined;
       do {
         const page = await unwrap(
           api.GET('/api/v1/transactions', {
-            params: { query: { from, to, limit: 200, ...(cursor ? { cursor } : {}) } },
+            params: {
+              query: { from, to, limit: 200, ...ownersQuery(param), ...(cursor ? { cursor } : {}) },
+            },
           }),
         );
         items.push(...page.items);
@@ -75,14 +101,15 @@ export const useTransactions = (from: string, to: string, enabled = true) =>
       return items;
     },
   });
+};
 
-/** The budget, or null when none was created yet. */
-export const useBudget = () =>
+/** The budget of an owner (default: yourself), or null when none was created yet. */
+export const useBudget = (owner?: OwnerRef) =>
   useQuery({
-    queryKey: keys.budget,
+    queryKey: keys.budget(owner),
     queryFn: async () => {
       try {
-        return await unwrap(api.GET('/api/v1/budget'));
+        return await unwrap(api.GET('/api/v1/budget', { params: { query: ownerQuery(owner) } }));
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return null;
         throw e;
@@ -90,41 +117,93 @@ export const useBudget = () =>
     },
   });
 
-export const useBudgetStatus = (date: string, enabled: boolean) =>
+export const useBudgetStatus = (date: string, enabled: boolean, owner?: OwnerRef) =>
   useQuery({
-    queryKey: keys.budgetStatus(date),
+    queryKey: keys.budgetStatus(date, owner),
     enabled,
-    queryFn: () => unwrap(api.GET('/api/v1/budget/status', { params: { query: { date } } })),
-  });
-
-export const useStatistics = (currency: string, from: string, to: string, enabled = true) =>
-  useQuery({
-    queryKey: keys.statistics(currency, from, to),
-    enabled: enabled && currency !== '',
     queryFn: () =>
-      unwrap(api.GET('/api/v1/statistics', { params: { query: { currency, from, to } } })),
+      unwrap(
+        api.GET('/api/v1/budget/status', { params: { query: { date, ...ownerQuery(owner) } } }),
+      ),
   });
 
-export const useBalances = (asOf: string) =>
+/** Yourself, your groups and users who shared with you, with what you may do with each. */
+export const useOwners = () =>
   useQuery({
-    queryKey: keys.balances(asOf),
-    queryFn: () => unwrap(api.GET('/api/v1/balances', { params: { query: { asOf } } })),
+    queryKey: keys.owners,
+    queryFn: () => unwrap(api.GET('/api/v1/owners')),
+    staleTime: 300_000,
+  });
+
+export const useGroups = () =>
+  useQuery({ queryKey: keys.groups, queryFn: () => unwrap(api.GET('/api/v1/groups')) });
+
+export const useGroup = (id: string) =>
+  useQuery({
+    queryKey: keys.group(id),
+    queryFn: () => unwrap(api.GET('/api/v1/groups/{id}', { params: { path: { id } } })),
+    retry: false,
+  });
+
+export const useGroupMembers = (id: string) =>
+  useQuery({
+    queryKey: keys.groupMembers(id),
+    queryFn: () => unwrap(api.GET('/api/v1/groups/{id}/members', { params: { path: { id } } })),
+  });
+
+export const useGroupInvites = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.groupInvites(id),
+    enabled,
+    queryFn: () => unwrap(api.GET('/api/v1/groups/{id}/invites', { params: { path: { id } } })),
+  });
+
+export const useStatistics = (currency: string, from: string, to: string, enabled = true) => {
+  const { param, ready } = useOwnerFilter();
+  return useQuery({
+    queryKey: keys.statistics(currency, from, to, param),
+    enabled: enabled && ready && currency !== '',
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/statistics', {
+          params: { query: { currency, from, to, ...ownersQuery(param) } },
+        }),
+      ),
+  });
+};
+
+export const useBalances = (asOf: string) => {
+  const { param, ready } = useOwnerFilter();
+  return useQuery({
+    queryKey: keys.balances(asOf, param),
+    enabled: ready,
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/balances', { params: { query: { asOf, ...ownersQuery(param) } } })),
     placeholderData: (previous) => previous,
   });
+};
 
-export const useSearch = (q: string) =>
-  useInfiniteQuery({
-    queryKey: keys.search(q),
-    enabled: q.trim() !== '',
+export const useSearch = (q: string) => {
+  const { param, ready } = useOwnerFilter();
+  return useInfiniteQuery({
+    queryKey: keys.search(q, param),
+    enabled: ready && q.trim() !== '',
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET('/api/v1/search', {
-          params: { query: { q, limit: 50, ...(pageParam ? { cursor: pageParam } : {}) } },
+          params: {
+            query: { q, limit: 50, ...ownersQuery(param), ...(pageParam ? { cursor: pageParam } : {}) },
+          },
         }),
       ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+};
+
+/** Your outgoing read-only shares. */
+export const useShares = () =>
+  useQuery({ queryKey: keys.shares, queryFn: () => unwrap(api.GET('/api/v1/shares')) });
 
 export const useSuggestions = (kind: 'name' | 'tag' | 'accountType', q: string) =>
   useQuery({

@@ -20,6 +20,8 @@ const PUBLIC = new Set([
   'GET /api/v1/invites/{token}',
   'POST /api/v1/invites/{token}/accept',
   'POST /api/v1/auth/login',
+  'GET /api/v1/password-resets/{token}',
+  'POST /api/v1/password-resets/{token}',
 ]);
 
 let t: TestApp;
@@ -32,6 +34,9 @@ const fx = {
   category: randomUUID(),
   groceries: '',
   apiKeyId: '',
+  group: '',
+  inviteId: '',
+  inviteToken: '',
 };
 
 beforeAll(async () => {
@@ -68,6 +73,15 @@ beforeAll(async () => {
     items: [{ categoryId: null, currency: 'EUR', amount: '1000' }],
   });
   fx.apiKeyId = (await alice.post('/api/v1/api-keys', { name: 'a' })).body.id;
+  fx.group = (await alice.post('/api/v1/groups', { name: 'Alice crew' })).body.id;
+  const invite = (
+    await alice.post(`/api/v1/groups/${fx.group}/invites`, {
+      role: 'editor',
+      email: 'carol@example.com',
+    })
+  ).body;
+  fx.inviteId = invite.id;
+  fx.inviteToken = invite.token;
   t.clock.now = new Date('2026-10-25T12:00:00Z');
 });
 afterAll(() => t.close());
@@ -86,6 +100,10 @@ const noLeak = (r: Reply) => {
     'Alice main',
     'ALICECOIN',
     fx.apiKeyId,
+    fx.group,
+    'Alice crew',
+    fx.inviteId,
+    fx.inviteToken,
   ]) {
     expect(text).not.toContain(secret);
   }
@@ -235,7 +253,11 @@ const crossUser: Record<string, () => Promise<void>> = {
     const cal = (await bob.get('/api/v1/calendar?month=2026-10')).body;
     expect(cal.totals).toEqual({ earnings: [], expenses: [], net: [] });
   },
-  'GET /api/v1/budget': async () => denied(await bob.get('/api/v1/budget')),
+  'GET /api/v1/budget': async () => {
+    denied(await bob.get('/api/v1/budget'));
+    denied(await bob.get(`/api/v1/budget?ownerType=user&ownerId=${alice.userId}`));
+    denied(await bob.get(`/api/v1/budget?ownerType=group&ownerId=${fx.group}`));
+  },
   'PUT /api/v1/budget': async () => {
     const r = await bob.put('/api/v1/budget', {
       periodicity: 'monthly',
@@ -257,10 +279,74 @@ const crossUser: Record<string, () => Promise<void>> = {
     const r = await bob.get('/api/v1/budget/status');
     noLeak(r);
     expect(r.body.rows?.every((row: any) => row.spent === '0') ?? true).toBe(true);
+    denied(await bob.get(`/api/v1/budget/status?ownerType=user&ownerId=${alice.userId}`));
   },
   'GET /api/v1/statistics': async () => {
     const r = await bob.get('/api/v1/statistics?currency=EUR');
     expect(r.body).toMatchObject({ expenses: [], earnings: [] });
+  },
+
+  'GET /api/v1/groups': async () => noLeak(await bob.get('/api/v1/groups')),
+  'POST /api/v1/groups': async () => {
+    const made = await bob.post('/api/v1/groups', { name: 'Bob crew' });
+    expect(made.status).toBe(201);
+    expect((await alice.get('/api/v1/groups')).body.some((g: any) => g.id === made.body.id)).toBe(
+      false,
+    );
+  },
+  'GET /api/v1/groups/{id}': async () => denied(await bob.get(`/api/v1/groups/${fx.group}`)),
+  'PUT /api/v1/groups/{id}': async () => {
+    denied(await bob.put(`/api/v1/groups/${fx.group}`, { name: 'Hijacked' }));
+    expect((await alice.get(`/api/v1/groups/${fx.group}`)).body.name).toBe('Alice crew');
+  },
+  'DELETE /api/v1/groups/{id}': async () => {
+    denied(await bob.delete(`/api/v1/groups/${fx.group}`));
+    expect((await alice.get(`/api/v1/groups/${fx.group}`)).status).toBe(200);
+  },
+  'POST /api/v1/groups/{id}/leave': async () =>
+    denied(await bob.post(`/api/v1/groups/${fx.group}/leave`)),
+  'GET /api/v1/groups/{id}/members': async () =>
+    denied(await bob.get(`/api/v1/groups/${fx.group}/members`)),
+  'POST /api/v1/groups/{id}/members': async () => {
+    denied(
+      await bob.post(`/api/v1/groups/${fx.group}/members`, { userId: bob.userId, role: 'editor' }),
+    );
+    expect((await alice.get(`/api/v1/groups/${fx.group}/members`)).body).toHaveLength(1);
+  },
+  'PUT /api/v1/groups/{id}/members/{userId}': async () =>
+    denied(await bob.put(`/api/v1/groups/${fx.group}/members/${alice.userId}`, { role: 'viewer' })),
+  'DELETE /api/v1/groups/{id}/members/{userId}': async () => {
+    denied(await bob.delete(`/api/v1/groups/${fx.group}/members/${alice.userId}`));
+    expect((await alice.get(`/api/v1/groups/${fx.group}/members`)).body).toHaveLength(1);
+  },
+  'GET /api/v1/groups/{id}/invites': async () =>
+    noLeak(await bob.get(`/api/v1/groups/${fx.group}/invites`)),
+  'POST /api/v1/groups/{id}/invites': async () =>
+    denied(await bob.post(`/api/v1/groups/${fx.group}/invites`, { role: 'editor' })),
+  'DELETE /api/v1/groups/{id}/invites/{inviteId}': async () => {
+    denied(await bob.delete(`/api/v1/groups/${fx.group}/invites/${fx.inviteId}`));
+    expect((await alice.get(`/api/v1/groups/${fx.group}/invites`)).body).toHaveLength(1);
+  },
+  // The invite is bound to another email address, so bob cannot claim it.
+  'POST /api/v1/join/{token}': async () => {
+    denied(await bob.post(`/api/v1/join/${fx.inviteToken}`));
+    expect((await alice.get(`/api/v1/groups/${fx.group}/members`)).body).toHaveLength(1);
+  },
+  'GET /api/v1/owners': async () => noLeak(await bob.get('/api/v1/owners')),
+  'GET /api/v1/shares': async () => noLeak(await bob.get('/api/v1/shares')),
+  // Only your own personal accounts can be shared, and only your own shares can be removed.
+  'PUT /api/v1/shares/{recipientId}': async () => {
+    const r = await bob.put(`/api/v1/shares/${alice.userId}`, { accountIds: [fx.account] });
+    expect(r.status).toBe(422);
+    noLeak(r);
+  },
+  'DELETE /api/v1/shares/{recipientId}': async () => {
+    denied(await bob.delete(`/api/v1/shares/${alice.userId}`));
+  },
+  'POST /api/v1/users/lookup': async () => {
+    const r = await bob.post('/api/v1/users/lookup', { query: 'alice' });
+    expect(r.status).toBe(200);
+    expect(Object.keys(r.body).sort()).toEqual(['id', 'name', 'username']);
   },
 };
 
