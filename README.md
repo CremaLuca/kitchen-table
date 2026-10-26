@@ -92,4 +92,4 @@ Server tests start one Postgres container per run (Testcontainers, needs Docker)
 
 ## Configuration
 
-All through env vars: `DATABASE_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `DEFAULT_LANGUAGE` (`en`|`it`), `PUBLIC_URL`, `AUTH_BASE_URL`, `BETTER_AUTH_SECRET`, `SMTP_*`, `VAPID_*`, `GROUP_INVITE_SIGNUP`, `LOG_LEVEL`. See [docker-compose.yml](docker-compose.yml).
+All through env vars: `DATABASE_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `DEFAULT_LANGUAGE` (`en`|`it`), `ACCENT_COLOR` (`#rrggbb`, optional), `PUBLIC_URL`, `AUTH_BASE_URL`, `BETTER_AUTH_SECRET`, `SMTP_*`, `VAPID_*`, `GROUP_INVITE_SIGNUP`, `LOG_LEVEL`. See [docker-compose.yml](docker-compose.yml).

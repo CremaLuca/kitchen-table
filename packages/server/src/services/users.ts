@@ -9,7 +9,7 @@ import type { Language } from '../config';
 import { deleteOwnedData, joinGroup, type AssignableRole } from './groups';
 
 export const USERNAME_RE = /^[a-zA-Z0-9_.]{3,30}$/;
-const DEFAULT_INVITE_HOURS = 72;
+const DEFAULT_INVITE_HOURS = 24;
 
 export interface UserDto {
   id: string;

@@ -86,6 +86,6 @@ describe('admin invites', () => {
     renderApp(<AdminView />, seed);
     await u.type(screen.getByLabelText(/Email \(optional/), 'new@x.test');
     await u.click(screen.getByRole('button', { name: 'Create invite' }));
-    expect(post.mock.calls[0]![1].body).toEqual({ expiresInHours: 72, email: 'new@x.test' });
+    expect(post.mock.calls[0]![1].body).toEqual({ expiresInHours: 24, email: 'new@x.test' });
   });
 });

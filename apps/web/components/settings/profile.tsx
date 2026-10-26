@@ -22,7 +22,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 const VIEWS = ['calendar', 'budget', 'statistics', 'accounts'] as const;
-const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const;
+const WEEKDAYS = [1, 6, 0] as const;
 type Draft = Omit<Settings, 'updatedAt'>;
 
 function ContrastWarning({ color }: { color: string }) {
@@ -76,7 +76,10 @@ export function SettingsFields({
           value={draft.firstWeekday}
           onChange={(e) => set('firstWeekday', Number(e.target.value))}
         >
-          {WEEKDAYS.map((d) => (
+          {(WEEKDAYS.some((d) => d === draft.firstWeekday)
+            ? WEEKDAYS
+            : [draft.firstWeekday, ...WEEKDAYS]
+          ).map((d) => (
             <option key={d} value={d}>
               {new Intl.DateTimeFormat(draft.language, { weekday: 'long', timeZone: 'UTC' }).format(
                 new Date(Date.UTC(2023, 0, 1 + d)),

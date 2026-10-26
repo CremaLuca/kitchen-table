@@ -7,7 +7,8 @@
     "close": "Chiudi",
     "back": "Indietro",
     "retry": "Riprova",
-    "delete": "Elimina"
+    "delete": "Elimina",
+    "hours": "{count, plural, one {# ora} other {# ore}}"
   },
   "nav": {
     "calendar": "Calendario",
@@ -21,11 +22,7 @@
     "settings": "Impostazioni",
     "groups": "Gruppi",
     "admin": "Amministrazione",
-    "logout": "Esci",
-    "theme": "Tema",
-    "themeLight": "Chiaro",
-    "themeDark": "Scuro",
-    "themeSystem": "Sistema"
+    "logout": "Esci"
   },
   "search": {
     "label": "Cerca",
@@ -186,6 +183,11 @@
     "earningColor": "Colore delle entrate",
     "lowContrast": "Contrasto basso su: {themes}. Il testo potrebbe essere difficile da leggere.",
     "theme": { "light": "tema chiaro", "dark": "tema scuro" },
+    "appearance": "Aspetto",
+    "themeLabel": "Tema",
+    "themeLight": "Chiaro",
+    "themeDark": "Scuro",
+    "themeSystem": "Sistema",
     "expenseColor": "Colore delle spese",
     "defaultView": "Pagina iniziale",
     "saved": "Salvato.",
@@ -333,6 +335,8 @@
     "delete": "Elimina gruppo",
     "deleteWarning": "Eliminando il gruppo vengono eliminati anche tutti i suoi conti, transazioni, categorie e il budget.",
     "deleteConfirm": "Conferma eliminazione",
+    "deleteDialogTitle": "Sei sicuro?",
+    "deleteDialogBody": "Perderai tutto ciò che c'è in questo gruppo.",
     "notFound": "Gruppo non trovato."
   },
   "login": {

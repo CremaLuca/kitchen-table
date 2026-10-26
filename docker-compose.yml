@@ -32,6 +32,8 @@ services:
       ADMIN_PASSWORD: change-me-admin
       # Language for new users and seeded categories: en or it.
       DEFAULT_LANGUAGE: en
+      # Optional accent color for buttons and the browser theme color, as #rrggbb (default: red).
+      # ACCENT_COLOR: "#b91c1c"
       # Address users reach the app at, used in invite links and for origin checks.
       PUBLIC_URL: http://localhost:3928
       # At least 32 random characters, e.g. `openssl rand -base64 32`.

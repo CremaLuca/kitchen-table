@@ -1,9 +1,8 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, Menu, Monitor, Moon, Settings, ShieldCheck, Sun, Users } from 'lucide-react';
+import { LogOut, Menu, Settings, ShieldCheck, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DropdownMenu } from 'radix-ui';
@@ -22,7 +21,6 @@ export function TopBar() {
   const router = useRouter();
   const client = useQueryClient();
   const { data: me } = useMe();
-  const { theme, setTheme } = useTheme();
 
   const logout = async () => {
     await unwrap(api.POST('/api/v1/auth/logout'));
@@ -30,12 +28,6 @@ export function TopBar() {
     client.clear();
     router.push('/login');
   };
-
-  const themes = [
-    { value: 'light', label: t('themeLight'), icon: Sun },
-    { value: 'dark', label: t('themeDark'), icon: Moon },
-    { value: 'system', label: t('themeSystem'), icon: Monitor },
-  ] as const;
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-background px-3">
@@ -76,19 +68,6 @@ export function TopBar() {
                 </Link>
               </DropdownMenu.Item>
             )}
-            <DropdownMenu.Separator className="my-1 h-px bg-border" />
-            <DropdownMenu.Label className="px-3 py-1 text-xs text-muted-foreground">
-              {t('theme')}
-            </DropdownMenu.Label>
-            <DropdownMenu.RadioGroup value={theme ?? 'system'} onValueChange={setTheme}>
-              {themes.map(({ value, label, icon: Icon }) => (
-                <DropdownMenu.RadioItem key={value} value={value} className={item}>
-                  <Icon className="size-4" />
-                  {label}
-                  <DropdownMenu.ItemIndicator className="ml-auto">✓</DropdownMenu.ItemIndicator>
-                </DropdownMenu.RadioItem>
-              ))}
-            </DropdownMenu.RadioGroup>
             <DropdownMenu.Separator className="my-1 h-px bg-border" />
             <DropdownMenu.Item className={item} onSelect={() => void logout()}>
               <LogOut className="size-4" />

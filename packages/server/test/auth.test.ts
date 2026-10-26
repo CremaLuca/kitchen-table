@@ -176,9 +176,7 @@ describe('authentication', () => {
     const settings = await alice.get('/api/v1/settings');
     expect(settings.body).toMatchObject({ language: 'en', timezone: 'UTC', firstWeekday: 1 });
     const currencies = await alice.get('/api/v1/currencies');
-    expect(currencies.body.find((c: { code: string }) => c.code === 'JPY')).toMatchObject({
-      precision: 0,
-    });
+    expect(currencies.body.map((c: { code: string }) => c.code).sort()).toEqual(['EUR', 'USD']);
     const cats = await alice.get('/api/v1/categories');
     expect(
       cats.body.some((c: { system: boolean; name: string }) => c.system && c.name === 'Fees'),

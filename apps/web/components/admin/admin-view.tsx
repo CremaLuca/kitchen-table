@@ -12,6 +12,7 @@ import { Button } from '../ui/button';
 import { ErrorText, Field } from '../ui/field';
 import { Input, Select } from '../ui/input';
 import { Section, SettingsFields } from '../settings/profile';
+import { INVITE_HOURS } from '../../lib/utils';
 
 export function AdminView() {
   const t = useTranslations('admin');
@@ -196,10 +197,11 @@ function UsersSection() {
 
 function InvitesSection() {
   const t = useTranslations('admin');
+  const tc = useTranslations('common');
   const locale = useLocale();
   const errorText = useErrorText();
   const client = useQueryClient();
-  const [hours, setHours] = useState('72');
+  const [hours, setHours] = useState('24');
   const [email, setEmail] = useState('');
   const [created, setCreated] = useState<{ url: string; emailed: boolean } | null>(null);
 
@@ -279,7 +281,13 @@ function InvitesSection() {
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label={t('expiresInHours')} className="flex-1">
-          <Input type="number" min={1} value={hours} onChange={(e) => setHours(e.target.value)} />
+          <Select value={hours} onChange={(e) => setHours(e.target.value)}>
+            {INVITE_HOURS.map((h) => (
+              <option key={h} value={h}>
+                {tc('hours', { count: h })}
+              </option>
+            ))}
+          </Select>
         </Field>
         <Button type="submit" disabled={create.isPending}>
           {t('createInvite')}

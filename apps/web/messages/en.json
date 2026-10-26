@@ -7,7 +7,8 @@
     "close": "Close",
     "back": "Back",
     "retry": "Try again",
-    "delete": "Delete"
+    "delete": "Delete",
+    "hours": "{count, plural, one {# hour} other {# hours}}"
   },
   "nav": {
     "calendar": "Calendar",
@@ -21,11 +22,7 @@
     "settings": "Settings",
     "groups": "Groups",
     "admin": "Administration",
-    "logout": "Log out",
-    "theme": "Theme",
-    "themeLight": "Light",
-    "themeDark": "Dark",
-    "themeSystem": "System"
+    "logout": "Log out"
   },
   "search": {
     "label": "Search",
@@ -186,6 +183,11 @@
     "earningColor": "Earning color",
     "lowContrast": "Low contrast on: {themes}. The text may be hard to read.",
     "theme": { "light": "light theme", "dark": "dark theme" },
+    "appearance": "Appearance",
+    "themeLabel": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
     "expenseColor": "Expense color",
     "defaultView": "Start page",
     "saved": "Saved.",
@@ -333,6 +335,8 @@
     "delete": "Delete group",
     "deleteWarning": "Deleting the group also deletes all its accounts, transactions, categories and budget.",
     "deleteConfirm": "Confirm delete",
+    "deleteDialogTitle": "Are you sure?",
+    "deleteDialogBody": "You will lose everything in this group.",
     "notFound": "Group not found."
   },
   "login": {

@@ -12,8 +12,10 @@ import { keys, useGroup, useGroupInvites, useGroupMembers } from '../lib/queries
 import type { Group } from '../lib/types';
 import { Section } from './settings/profile';
 import { Button } from './ui/button';
+import { ConfirmDialog } from './ui/confirm-dialog';
 import { ErrorText, Field } from './ui/field';
 import { Input, Select } from './ui/input';
+import { INVITE_HOURS } from '../lib/utils';
 
 type Assignable = 'editor' | 'viewer';
 const ASSIGNABLE: Assignable[] = ['viewer', 'editor'];
@@ -92,7 +94,7 @@ function MembersSection({ group }: { group: Group }) {
   const members = useGroupMembers(group.id);
   const isAdmin = group.role === 'admin';
   const [lookup, setLookup] = useState('');
-  const [role, setRole] = useState<Assignable>('viewer');
+  const [role, setRole] = useState<Assignable>('editor');
 
   const refresh = () => client.invalidateQueries({ queryKey: keys.groupMembers(group.id) });
 
@@ -206,13 +208,14 @@ function MembersSection({ group }: { group: Group }) {
 
 function InvitesSection({ groupId }: { groupId: string }) {
   const t = useTranslations('groups');
+  const tc = useTranslations('common');
   const locale = useLocale();
   const errorText = useErrorText();
   const client = useQueryClient();
   const invites = useGroupInvites(groupId, true);
-  const [role, setRole] = useState<Assignable>('viewer');
+  const [role, setRole] = useState<Assignable>('editor');
   const [email, setEmail] = useState('');
-  const [hours, setHours] = useState('72');
+  const [hours, setHours] = useState('24');
   const [created, setCreated] = useState<{ url: string; emailed: boolean } | null>(null);
 
   const refresh = () => client.invalidateQueries({ queryKey: keys.groupInvites(groupId) });
@@ -297,7 +300,13 @@ function InvitesSection({ groupId }: { groupId: string }) {
           </Select>
         </Field>
         <Field label={t('inviteHours')}>
-          <Input type="number" min={1} value={hours} onChange={(e) => setHours(e.target.value)} />
+          <Select value={hours} onChange={(e) => setHours(e.target.value)}>
+            {INVITE_HOURS.map((h) => (
+              <option key={h} value={h}>
+                {tc('hours', { count: h })}
+              </option>
+            ))}
+          </Select>
         </Field>
         <Field label={t('inviteEmail')} className="col-span-2">
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -319,6 +328,7 @@ function DangerSection({ group }: { group: Group }) {
   const router = useRouter();
   const client = useQueryClient();
   const [confirm, setConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const isAdmin = group.role === 'admin';
 
   const done = useMutation({
@@ -336,13 +346,28 @@ function DangerSection({ group }: { group: Group }) {
     <Section title={isAdmin ? t('delete') : t('leave')}>
       {isAdmin && <p className="text-sm text-muted-foreground">{t('deleteWarning')}</p>}
       <ErrorText message={errorText(done.error)} />
-      {confirm ? (
+      {isAdmin ? (
+        <>
+          <Button variant="danger" onClick={() => setDeleting(true)}>
+            {t('delete')}
+          </Button>
+          <ConfirmDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            title={t('deleteDialogTitle')}
+            description={t('deleteDialogBody')}
+            confirmLabel={t('deleteConfirm')}
+            pending={done.isPending}
+            onConfirm={() => done.mutate()}
+          />
+        </>
+      ) : confirm ? (
         <Button variant="outline" onClick={() => done.mutate()} disabled={done.isPending}>
-          {isAdmin ? t('deleteConfirm') : t('leaveConfirm')}
+          {t('leaveConfirm')}
         </Button>
       ) : (
         <Button variant="outline" onClick={() => setConfirm(true)}>
-          {isAdmin ? t('delete') : t('leave')}
+          {t('leave')}
         </Button>
       )}
     </Section>

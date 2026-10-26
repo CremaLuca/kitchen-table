@@ -8,6 +8,7 @@ const button = cva(
     variants: {
       variant: {
         primary: 'bg-primary text-primary-foreground hover:opacity-90',
+        danger: 'bg-danger text-danger-foreground hover:opacity-90',
         outline: 'border border-border hover:bg-muted',
         ghost: 'hover:bg-muted',
       },

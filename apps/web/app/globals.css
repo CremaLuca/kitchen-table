@@ -10,6 +10,8 @@
   --border: #e2e8f0;
   --primary: #b91c1c;
   --primary-foreground: #ffffff;
+  --danger: #b91c1c;
+  --danger-foreground: #ffffff;
   /* Per-user colors, overridden at runtime from the user's settings. */
   --earning: #16a34a;
   --expense: #dc2626;
@@ -26,6 +28,8 @@
   --border: #334155;
   --primary: #fca5a5;
   --primary-foreground: #0b1120;
+  --danger: #fca5a5;
+  --danger-foreground: #0b1120;
   --earning-text: color-mix(in srgb, var(--earning) 70%, white);
   --expense-text: color-mix(in srgb, var(--expense) 70%, white);
 }
@@ -38,6 +42,8 @@
   --color-border: var(--border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
   --color-earning: var(--earning-text);
   --color-expense: var(--expense-text);
 }

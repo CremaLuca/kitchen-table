@@ -3,10 +3,10 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { put, post } = vi.hoisted(() => ({ put: vi.fn(), post: vi.fn() }));
+const { put, post, del } = vi.hoisted(() => ({ put: vi.fn(), post: vi.fn(), del: vi.fn() }));
 vi.mock('../lib/api', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  api: { PUT: put, POST: post },
+  api: { PUT: put, POST: post, DELETE: del },
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -148,6 +148,26 @@ describe('group detail', () => {
     expect(screen.getByRole('button', { name: 'Remove Bob' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create invite' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete group' })).toBeInTheDocument();
+  });
+
+  it('defaults new members and invites to the editor role with a 24 hour validity', () => {
+    renderApp(<GroupDetail id="g1" />, detail('admin'));
+    // Bob's role select, the add-member select and the invite select.
+    expect(screen.getAllByDisplayValue('Editor')).toHaveLength(3);
+    expect(screen.getByDisplayValue('24 hours')).toBeInTheDocument();
+  });
+
+  it('asks for confirmation before deleting the group', async () => {
+    const user = userEvent.setup();
+    del.mockReset().mockResolvedValue({ data: {}, response: { ok: true } });
+    renderApp(<GroupDetail id="g1" />, detail('admin'));
+    await user.click(screen.getByRole('button', { name: 'Delete group' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(del).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Delete group' }));
+    expect(screen.getByText('Are you sure?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    expect(del).toHaveBeenCalledTimes(1);
   });
 
   it('shows members only, and a leave button, to everyone else', () => {
