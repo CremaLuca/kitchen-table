@@ -49,6 +49,7 @@ describe('repeat controls', () => {
     renderApp(<TransactionForm onDone={() => undefined} />);
     expect(screen.queryByLabelText(/^Every N/)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Amount'), '5');
+    await user.click(screen.getByRole('button', { name: /^Repeat/ }));
     await user.selectOptions(screen.getByLabelText(/^Repeat/), 'Every week');
     const every = screen.getByLabelText(/^Every N/);
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
@@ -62,12 +63,24 @@ describe('repeat controls', () => {
     const user = userEvent.setup();
     renderApp(<TransactionForm onDone={() => undefined} />);
     await user.type(screen.getByLabelText('Amount'), '5');
+    await user.click(screen.getByRole('button', { name: /^Repeat/ }));
     await user.selectOptions(screen.getByLabelText(/^Repeat/), 'Every month');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(put).toHaveBeenCalledTimes(1);
     const args = put.mock.calls[0]![1];
     expect(args.body.repeat).toEqual({ frequency: 'monthly', interval: 1, endDate: null });
     expect(args.params.query).toEqual({});
+  });
+
+  it('starts collapsed for a new transaction and open for a series', () => {
+    const { unmount } = renderApp(<TransactionForm onDone={() => undefined} />);
+    expect(screen.getByRole('button', { name: /^Repeat/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    unmount();
+    renderApp(<TransactionForm transaction={occurrence} onDone={() => undefined} />);
+    expect(screen.getByRole('button', { name: /^Repeat/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('hides the repeat controls for balance adjustments', () => {

@@ -210,7 +210,7 @@ export const useSearch = (q: string) => {
 export const useShares = () =>
   useQuery({ queryKey: keys.shares, queryFn: () => unwrap(api.GET('/api/v1/shares')) });
 
-export const useSuggestions = (kind: 'name' | 'tag' | 'accountType', q: string) =>
+export const useSuggestions = (kind: 'name' | 'tag', q: string) =>
   useQuery({
     queryKey: ['data', 'suggestions', kind, q],
     queryFn: () => unwrap(api.GET('/api/v1/suggestions', { params: { query: { kind, q } } })),

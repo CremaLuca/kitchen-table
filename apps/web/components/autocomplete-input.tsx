@@ -7,7 +7,7 @@ import { useDebounced } from '../lib/hooks';
 import { useSuggestions } from '../lib/queries';
 import { Input } from './ui/input';
 
-type Kind = 'name' | 'tag' | 'accountType';
+type Kind = 'name' | 'tag';
 
 interface AutocompleteProps {
   kind: Kind;

@@ -8,3 +8,4 @@ export * from './statistics';
 export * from './budget';
 export * from './search';
 export * from './recurrence';
+export * from './account-types';

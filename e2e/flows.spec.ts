@@ -43,7 +43,7 @@ async function addAccount(page: Page, name: string, initial?: string) {
   await page.getByRole('button', { name: 'Add account' }).click();
   const dialog = sheet(page, 'New account');
   await field(dialog, 'Name').fill(name);
-  await field(dialog, 'Type').fill('Checking account');
+  await field(dialog, 'Type').selectOption('checking');
   await select(dialog, 'Default currency').selectOption('EUR');
   if (initial) await field(dialog, 'Initial balance').fill(initial);
   await dialog.getByRole('button', { name: 'Save' }).click();
@@ -77,6 +77,37 @@ test('create accounts', async ({ page }) => {
   await addAccount(page, 'Main', '1000');
   await expect(page.getByRole('article', { name: 'Main' })).toContainText('1,000.00 EUR');
   await addAccount(page, 'Wallet');
+});
+
+test('custom account types are reused and grouped', async ({ page }) => {
+  await open(page);
+  await goTo(page, 'Accounts');
+  await page.getByRole('button', { name: 'Add account' }).click();
+  let dialog = sheet(page, 'New account');
+  await field(dialog, 'Name').fill('Coins');
+  await field(dialog, 'Type').selectOption({ label: 'Other…' });
+  await field(dialog, 'New type').fill('Crypto');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Crypto' })).toContainText('Coins');
+
+  await page.getByRole('button', { name: 'Add account' }).click();
+  dialog = sheet(page, 'New account');
+  await field(dialog, 'Name').fill('Tokens');
+  await field(dialog, 'Type').selectOption('Crypto');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Crypto' })).toContainText('Tokens');
+
+  // Remove them so later flows see only Main and Wallet.
+  for (const name of ['Coins', 'Tokens']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    dialog = sheet(page, 'Edit account');
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await dialog.getByRole('button', { name: 'Confirm delete' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('article', { name })).toBeHidden();
+  }
 });
 
 test('add expense, earning, transfer and conversion', async ({ page }) => {
@@ -217,6 +248,7 @@ test('repeating transaction: edit one occurrence, skip another', async ({ page }
   const dialog = await openAdd(page);
   await field(dialog, 'Amount').fill('9');
   await field(dialog, 'Name').fill('Gym');
+  await dialog.getByRole('button', { name: /^Repeat/ }).click();
   await select(dialog, 'Repeat').selectOption('daily');
   await save(dialog);
 

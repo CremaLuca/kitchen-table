@@ -51,7 +51,7 @@ export const account = (id: string, name: string, defaultCurrency = 'EUR'): Acco
   ownerType: 'user',
   ownerId: 'u1',
   name,
-  type: 'Checking account',
+  type: 'checking',
   description: null,
   defaultCurrency,
   hidden: false,

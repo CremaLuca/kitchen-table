@@ -29,6 +29,13 @@
       "when": 1793008381663,
       "tag": "0003_password_resets",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793023552550,
+      "tag": "0004_account_type_keys",
+      "breakpoints": true
     }
   ]
 }

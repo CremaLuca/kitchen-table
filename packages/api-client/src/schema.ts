@@ -2332,7 +2332,7 @@ export interface paths {
         };
         /**
          * Autocomplete values for transaction names, tags and account types
-         * @description Distinct values from data you can read, prefix-matched on `q`. `accountType` also returns the built-in types.
+         * @description Distinct values from data you can read, prefix-matched on `q`. `accountType` returns the built-in type keys plus custom types in use.
          */
         get: {
             parameters: {
@@ -5498,6 +5498,7 @@ export interface components {
             ownerType: "user" | "group";
             ownerId: string;
             name: string;
+            /** @description Built-in types are stored as keys (`cash`, `checking`, `savings`, `investments`, `benefits`, `lending`); custom types are stored as typed. */
             type: string;
             description: string | null;
             /** @example EUR */

@@ -29,6 +29,7 @@ Out of scope for v1 (decided):
 
 ## Key Business Rules
 - One owner (user or group) per account; accounts are never transferred
+- Account type is one of six built-in types (stored as keys `cash`, `checking`, `savings`, `investments`, `benefits`, `lending`, translated in the UI) or a user-defined type chosen via "Other…". Custom types are per owner and derived from accounts: no table, and a type vanishes once no account of that owner uses it
 - Hidden accounts are excluded from budgets, statistics, search; included in net worth
 - No automatic currency conversion anywhere; totals, budgets, statistics and net worth are per currency
 - Balance adjustments (including initial balances) are excluded from budgets, statistics and earnings/expenses sums

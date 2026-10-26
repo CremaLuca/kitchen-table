@@ -24,6 +24,8 @@ export function Section({ title, children }: { title: string; children: ReactNod
 const VIEWS = ['calendar', 'budget', 'statistics', 'accounts'] as const;
 const WEEKDAYS = [1, 6, 0] as const;
 type Draft = Omit<Settings, 'updatedAt'>;
+type General = Pick<Draft, 'language' | 'timezone' | 'defaultView'>;
+export type Display = Pick<Draft, 'firstWeekday' | 'earningColor' | 'expenseColor'>;
 
 function ContrastWarning({ color }: { color: string }) {
   const t = useTranslations('settings');
@@ -36,20 +38,13 @@ function ContrastWarning({ color }: { color: string }) {
   );
 }
 
-/** Fields shared by the profile and the admin "defaults for new users" forms. */
-export function SettingsFields({
-  draft,
-  onChange,
-}: {
-  draft: Draft;
-  onChange: (next: Draft) => void;
-}) {
+function GeneralFields({ draft, onChange }: { draft: General; onChange: (next: General) => void }) {
   const t = useTranslations('settings');
   const tn = useTranslations('nav');
   const tz = useId();
   const zones =
     typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
+  const set = <K extends keyof General>(key: K, value: General[K]) =>
     onChange({ ...draft, [key]: value });
 
   return (
@@ -57,7 +52,7 @@ export function SettingsFields({
       <Field label={t('language')}>
         <Select
           value={draft.language}
-          onChange={(e) => set('language', e.target.value as Draft['language'])}
+          onChange={(e) => set('language', e.target.value as General['language'])}
         >
           <option value="en">English</option>
           <option value="it">Italiano</option>
@@ -71,6 +66,38 @@ export function SettingsFields({
           ))}
         </datalist>
       </Field>
+      <Field label={t('defaultView')}>
+        <Select
+          value={draft.defaultView}
+          onChange={(e) => set('defaultView', e.target.value as General['defaultView'])}
+        >
+          {VIEWS.map((v) => (
+            <option key={v} value={v}>
+              {tn(v)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </>
+  );
+}
+
+/** First weekday and earning/expense colors. `language` only localizes the weekday names. */
+export function DisplayFields({
+  draft,
+  language,
+  onChange,
+}: {
+  draft: Display;
+  language: string;
+  onChange: (next: Display) => void;
+}) {
+  const t = useTranslations('settings');
+  const set = <K extends keyof Display>(key: K, value: Display[K]) =>
+    onChange({ ...draft, [key]: value });
+
+  return (
+    <>
       <Field label={t('firstWeekday')}>
         <Select
           value={draft.firstWeekday}
@@ -81,7 +108,7 @@ export function SettingsFields({
             : [draft.firstWeekday, ...WEEKDAYS]
           ).map((d) => (
             <option key={d} value={d}>
-              {new Intl.DateTimeFormat(draft.language, { weekday: 'long', timeZone: 'UTC' }).format(
+              {new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' }).format(
                 new Date(Date.UTC(2023, 0, 1 + d)),
               )}
             </option>
@@ -108,41 +135,57 @@ export function SettingsFields({
           <ContrastWarning color={draft.expenseColor} />
         </Field>
       </div>
-      <Field label={t('defaultView')}>
-        <Select
-          value={draft.defaultView}
-          onChange={(e) => set('defaultView', e.target.value as Draft['defaultView'])}
-        >
-          {VIEWS.map((v) => (
-            <option key={v} value={v}>
-              {tn(v)}
-            </option>
-          ))}
-        </Select>
-      </Field>
     </>
   );
+}
+
+/** Every settings field; used by the admin "defaults for new users" form. */
+export function SettingsFields({
+  draft,
+  onChange,
+}: {
+  draft: Draft;
+  onChange: (next: Draft) => void;
+}) {
+  return (
+    <>
+      <GeneralFields draft={draft} onChange={(next) => onChange({ ...draft, ...next })} />
+      <DisplayFields
+        draft={draft}
+        language={draft.language}
+        onChange={(next) => onChange({ ...draft, ...next })}
+      />
+    </>
+  );
+}
+
+/** Saves a slice of the settings on top of the latest cached copy, so sections never overwrite each other. */
+export function useSaveSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<Draft>) => {
+      const current = client.getQueryData<Settings>(keys.settings);
+      if (!current) throw new Error('settings not loaded');
+      const { updatedAt: _ignored, ...rest } = current;
+      return unwrap(api.PUT('/api/v1/settings', { body: { ...rest, ...patch } }));
+    },
+    onSuccess: (saved) => client.setQueryData(keys.settings, saved),
+  });
 }
 
 export function ProfileSection() {
   const t = useTranslations('settings');
   const tc = useTranslations('common');
   const errorText = useErrorText();
-  const client = useQueryClient();
   const { data } = useSettings();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<General | null>(null);
+  const save = useSaveSettings();
 
   useEffect(() => {
     if (data && !draft) {
-      const { updatedAt: _ignored, ...rest } = data;
-      setDraft(rest);
+      setDraft({ language: data.language, timezone: data.timezone, defaultView: data.defaultView });
     }
   }, [data, draft]);
-
-  const save = useMutation({
-    mutationFn: (body: Draft) => unwrap(api.PUT('/api/v1/settings', { body })),
-    onSuccess: (saved) => client.setQueryData(keys.settings, saved),
-  });
 
   if (!draft) return null;
   const submit = (e: FormEvent) => {
@@ -153,7 +196,7 @@ export function ProfileSection() {
   return (
     <Section title={t('profile')}>
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <SettingsFields draft={draft} onChange={setDraft} />
+        <GeneralFields draft={draft} onChange={setDraft} />
         <ErrorText message={errorText(save.error)} />
         {save.isSuccess && (
           <p role="status" className="text-sm text-muted-foreground">

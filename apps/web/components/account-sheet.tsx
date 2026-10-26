@@ -7,8 +7,8 @@ import { api, newId, unwrap } from '../lib/api';
 import { useErrorText } from '../lib/hooks';
 import { useCurrencies, useInvalidateData, useOwners } from '../lib/queries';
 import type { Account, OwnerRef } from '../lib/types';
+import { AccountTypeSelect } from './account-type-select';
 import { AmountInput } from './amount-input';
-import { AutocompleteInput } from './autocomplete-input';
 import { CurrencySelect, sameOwner, useCurrencyPrecision } from './money';
 import { OwnerSelect, useWritableOwners } from './owner-select';
 import { Button } from './ui/button';
@@ -62,7 +62,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
   const precisionOf = useCurrencyPrecision(owner);
   const ownCurrencies = currencies.filter((c) => sameOwner(c, owner));
   const [name, setName] = useState(account?.name ?? '');
-  const [type, setType] = useState(account?.type ?? '');
+  const [type, setType] = useState(account?.type ?? 'checking');
   const [description, setDescription] = useState(account?.description ?? '');
   const [currency, setCurrency] = useState(
     account?.defaultCurrency ??
@@ -126,9 +126,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
       <Field label={t('name')}>
         <Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label={t('type')}>
-        <AutocompleteInput kind="accountType" value={type} onChange={setType} maxLength={100} />
-      </Field>
+      <AccountTypeSelect value={type} onChange={setType} owner={owner} label={t('type')} />
       <Field label={t('description')}>
         <Textarea value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>

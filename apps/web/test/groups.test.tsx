@@ -108,7 +108,7 @@ describe('account sheet with groups', () => {
     renderApp(<AccountSheet open onOpenChange={() => undefined} account={null} />, seedGroups);
     await user.selectOptions(screen.getByLabelText('Owner'), 'Flat');
     await user.type(screen.getByLabelText('Name'), 'Pot');
-    await user.type(screen.getByLabelText('Type'), 'Cash');
+    await user.selectOptions(screen.getByLabelText('Type'), 'Cash');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0]![1].body).toMatchObject({

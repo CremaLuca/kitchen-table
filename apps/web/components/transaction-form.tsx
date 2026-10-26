@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import type { LocalDate } from '@kitchen-table/domain';
@@ -107,6 +108,7 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   );
   const [repeatEvery, setRepeatEvery] = useState(String(transaction?.repeat?.interval ?? 1));
   const [repeatUntil, setRepeatUntil] = useState(transaction?.repeat?.endDate ?? '');
+  const [repeatOpen, setRepeatOpen] = useState(Boolean(transaction?.repeat));
   const [askScope, setAskScope] = useState<'save' | 'delete' | null>(null);
 
   const owner = accounts.find((a) => a.id === accountId);
@@ -442,43 +444,6 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
           onChange={(e) => setWhen(e.target.value)}
         />
       </Field>
-      {!isAdjustment && (
-        <>
-          <Field label={t('repeat.label')}>
-            <Select
-              value={repeatFrequency}
-              onChange={(e) => setRepeatFrequency(e.target.value as Frequency | '')}
-            >
-              {!inSeries && <option value="">{t('repeat.none')}</option>}
-              {FREQUENCIES.map((f) => (
-                <option key={f} value={f}>
-                  {t(`repeat.${f}`)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {repeatFrequency && (
-            <div className="grid grid-cols-2 gap-3">
-              <Field label={t('repeat.every')}>
-                <Input
-                  inputMode="numeric"
-                  value={repeatEvery}
-                  onChange={(e) => {
-                    if (/^\d{0,4}$/.test(e.target.value)) setRepeatEvery(e.target.value);
-                  }}
-                />
-              </Field>
-              <Field label={t('repeat.until')}>
-                <Input
-                  type="date"
-                  value={repeatUntil}
-                  onChange={(e) => setRepeatUntil(e.target.value)}
-                />
-              </Field>
-            </div>
-          )}
-        </>
-      )}
       <Field label={t('name')}>
         <AutocompleteInput kind="name" value={name} onChange={setName} maxLength={200} />
       </Field>
@@ -488,6 +453,59 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
       <Field label={t('notes')}>
         <Textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
       </Field>
+
+      {!isAdjustment && (
+        <section className="flex flex-col gap-3">
+          <button
+            type="button"
+            aria-expanded={repeatOpen}
+            aria-controls="transaction-repeat"
+            onClick={() => setRepeatOpen((open) => !open)}
+            className="flex items-center gap-1 text-sm font-medium"
+          >
+            {repeatOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+            {t('repeat.label')}
+            {!repeatOpen && repeatFrequency && (
+              <span className="font-normal text-muted-foreground">· {t(`repeat.${repeatFrequency}`)}</span>
+            )}
+          </button>
+          <div id="transaction-repeat" hidden={!repeatOpen} className="flex flex-col gap-3">
+            <Field label={t('repeat.label')}>
+              <Select
+                value={repeatFrequency}
+                onChange={(e) => setRepeatFrequency(e.target.value as Frequency | '')}
+              >
+                {!inSeries && <option value="">{t('repeat.none')}</option>}
+                {FREQUENCIES.map((f) => (
+                  <option key={f} value={f}>
+                    {t(`repeat.${f}`)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {repeatFrequency && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t('repeat.every')}>
+                  <Input
+                    inputMode="numeric"
+                    value={repeatEvery}
+                    onChange={(e) => {
+                      if (/^\d{0,4}$/.test(e.target.value)) setRepeatEvery(e.target.value);
+                    }}
+                  />
+                </Field>
+                <Field label={t('repeat.until')}>
+                  <Input
+                    type="date"
+                    value={repeatUntil}
+                    onChange={(e) => setRepeatUntil(e.target.value)}
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       <ErrorText message={errorText(save.error ?? remove.error)} />
 

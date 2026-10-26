@@ -1,4 +1,4 @@
-import { localDateOf } from '@kitchen-table/domain';
+import { ACCOUNT_TYPE_KEYS, localDateOf } from '@kitchen-table/domain';
 import { and, desc, eq, ilike, inArray, isNotNull, sql } from 'drizzle-orm';
 import { ownerPredicate, type Actor } from '../authz';
 import type { ServiceContext } from '../context';
@@ -72,7 +72,7 @@ export async function suggest(
       const lower = needle.toLowerCase();
       const seen = new Set<string>();
       const out: string[] = [];
-      for (const v of [...used, ...DEFAULT_ACCOUNT_TYPES]) {
+      for (const v of [...used, ...ACCOUNT_TYPE_KEYS]) {
         const key = v.toLowerCase();
         if (seen.has(key) || !key.startsWith(lower)) continue;
         seen.add(key);

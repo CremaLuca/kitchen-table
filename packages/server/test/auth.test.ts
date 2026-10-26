@@ -114,17 +114,25 @@ describe('suggestions', () => {
     const types = (await s.get('/api/v1/suggestions?kind=accountType')).body;
     expect(types).toEqual([
       'Pocket',
-      'Cash',
-      'Checking account',
-      'Savings',
-      'Investments',
-      'Benefits',
-      'Lending',
+      'cash',
+      'checking',
+      'savings',
+      'investments',
+      'benefits',
+      'lending',
     ]);
-    expect((await s.get('/api/v1/suggestions?kind=accountType&q=ch')).body).toEqual([
-      'Checking account',
-    ]);
+    expect((await s.get('/api/v1/suggestions?kind=accountType&q=ch')).body).toEqual(['checking']);
     expect((await s.get('/api/v1/suggestions?kind=other')).status).toBe(400);
+  });
+
+  it('stores built-in account types as keys and custom types as typed', async () => {
+    const s = await t.newUser('types');
+    const put = (id: string, type: string) =>
+      s.put(`/api/v1/accounts/${id}`, { name: type, type, defaultCurrency: 'EUR' });
+    const a = await put('22222222-2222-4222-8222-222222222222', 'Checking account');
+    const b = await put('33333333-3333-4333-8333-333333333333', ' Crypto ');
+    expect(a.body.type).toBe('checking');
+    expect(b.body.type).toBe('Crypto');
   });
 });
 

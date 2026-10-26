@@ -160,6 +160,16 @@
     "editTitle": "Modifica conto",
     "name": "Nome",
     "type": "Tipo",
+    "types": {
+      "cash": "Contanti",
+      "checking": "Conto corrente",
+      "savings": "Risparmi",
+      "investments": "Investimenti",
+      "benefits": "Benefit",
+      "lending": "Prestiti"
+    },
+    "typeOther": "Altro…",
+    "customType": "Nuovo tipo",
     "description": "Descrizione",
     "currency": "Valuta predefinita",
     "initialBalance": "Saldo iniziale",

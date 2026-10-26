@@ -1,3 +1,4 @@
+import { normalizeAccountType } from '@kitchen-table/domain';
 import { and, eq, sql } from 'drizzle-orm';
 import { assertCan, can, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite, sameValues } from '../concurrency';
@@ -61,7 +62,7 @@ export async function upsertAccount(
 
   const values = {
     name: input.name,
-    type: input.type,
+    type: normalizeAccountType(input.type),
     description: input.description ?? null,
     defaultCurrency: input.defaultCurrency,
     hidden: input.hidden ?? false,
@@ -114,7 +115,9 @@ export async function deleteAccount(ctx: ServiceContext, actor: Actor, id: strin
         .where(eq(shares.ownerUserId, account.ownerId));
       await tx
         .delete(shares)
-        .where(and(eq(shares.ownerUserId, account.ownerId), sql`cardinality(${shares.accountIds}) = 0`));
+        .where(
+          and(eq(shares.ownerUserId, account.ownerId), sql`cardinality(${shares.accountIds}) = 0`),
+        );
     }
     await tx.delete(accounts).where(eq(accounts.id, id));
   });

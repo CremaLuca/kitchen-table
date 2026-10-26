@@ -7,7 +7,7 @@ Kitchen table is a web-based self-hosted multi-user application to track multi-c
 Accounts are sources and/or destination of monetary transactions. An account has:
 
 * Name
-* Type (Cash, Checking account, Savings, Investments, Benefits, Lending, other user-definable)
+* Type (Cash, Checking account, Savings, Investments, Benefits, Lending; or "Other…" for a user-defined type, kept per owner and derived from existing accounts)
 * Description
 * Default currency
 * Hidden

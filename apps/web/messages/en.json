@@ -160,6 +160,16 @@
     "editTitle": "Edit account",
     "name": "Name",
     "type": "Type",
+    "types": {
+      "cash": "Cash",
+      "checking": "Checking account",
+      "savings": "Savings",
+      "investments": "Investments",
+      "benefits": "Benefits",
+      "lending": "Lending"
+    },
+    "typeOther": "Other…",
+    "customType": "New type",
     "description": "Description",
     "currency": "Default currency",
     "initialBalance": "Initial balance",

@@ -116,7 +116,11 @@ export const AccountSchema = z
     ownerType: OwnerTypeSchema,
     ownerId: z.string(),
     name: z.string(),
-    type: z.string(),
+    type: z
+      .string()
+      .describe(
+        'Built-in types are stored as keys (`cash`, `checking`, `savings`, `investments`, `benefits`, `lending`); custom types are stored as typed.',
+      ),
     description: z.string().nullable(),
     defaultCurrency: CurrencyCode,
     hidden: z.boolean(),

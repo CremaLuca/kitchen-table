@@ -9,6 +9,7 @@ import { ownerKey, useOwnerFilter } from '../lib/owner-filter-context';
 import { useAccounts, useBalances, useSettings } from '../lib/queries';
 import type { Account } from '../lib/types';
 import { AccountSheet } from './account-sheet';
+import { useAccountTypeLabel } from './account-type-select';
 import { Money } from './money';
 import { useTransactionEditor } from './transaction-editor';
 import { Button } from './ui/button';
@@ -35,9 +36,10 @@ function Loaded({ timeZone }: { timeZone: string }) {
   const { data: balances, error: balancesError, refetch: refetchBalances } = useBalances(asOf);
   const loadError = accountsQuery.error ?? balancesError;
 
+  const labelOf = useAccountTypeLabel();
   const byType = new Map<string, Account[]>();
   for (const a of accounts) byType.set(a.type, [...(byType.get(a.type) ?? []), a]);
-  const types = [...byType.keys()].sort((a, b) => a.localeCompare(b));
+  const types = [...byType.keys()].sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
   const balanceOf = (id: string) =>
     balances?.accounts.find((b) => b.accountId === id)?.balances ?? [];
 
@@ -85,8 +87,8 @@ function Loaded({ timeZone }: { timeZone: string }) {
       {accounts.length === 0 && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
 
       {types.map((type) => (
-        <section key={type} aria-label={type} className="flex flex-col gap-1">
-          <h2 className="text-sm font-semibold text-muted-foreground">{type}</h2>
+        <section key={type} aria-label={labelOf(type)} className="flex flex-col gap-1">
+          <h2 className="text-sm font-semibold text-muted-foreground">{labelOf(type)}</h2>
           {byType.get(type)!.map((a) => (
             <article
               key={a.id}

@@ -294,7 +294,7 @@ export function registerReference(app: App, deps: AppDeps): void {
       security,
       summary: 'Autocomplete values for transaction names, tags and account types',
       description:
-        'Distinct values from data you can read, prefix-matched on `q`. `accountType` also returns the built-in types.',
+        'Distinct values from data you can read, prefix-matched on `q`. `accountType` returns the built-in type keys plus custom types in use.',
       request: {
         query: z.object({
           kind: z.enum(['name', 'tag', 'accountType']),
