@@ -67,7 +67,7 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
 
-  // Layer boundaries (see plans/implementation-plan.md).
+  // Layer boundaries (see plans/1-starting-plan.md).
   {
     files: ['packages/domain/src/**/*.ts'],
     rules: {

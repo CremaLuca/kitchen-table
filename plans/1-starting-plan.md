@@ -6,7 +6,7 @@ Build the backend as TypeScript packages in a pnpm workspace, with no Next.js de
 
 ## Status (updated 2026-10-26)
 
-Phases 0-3 are implemented. Phase 4 (UI) and Phase 5 (v2/v3) are not started. `pnpm check` is green: 202 tests (domain 50, server 146, repo boundary tests 6), lint, typecheck, OpenAPI drift check.
+Phases 0-3 are implemented. The UI and everything after it are planned in [2-ui-plan.md](2-ui-plan.md). `pnpm check` is green: 202 tests (domain 50, server 146, repo boundary tests 6), lint, typecheck, OpenAPI drift check.
 
 ### Verification list
 
@@ -38,23 +38,9 @@ Phases 0-3 are implemented. Phase 4 (UI) and Phase 5 (v2/v3) are not started. `p
 - Added beyond the plan: `invites` table, `transaction_tags` and `budget_items` tables, `GET /api/v1/me`, invite inspect/revoke/list endpoints, `POST /api/v1/admin/users`, `targetBalance` for adjustments, `GET /api/v1/openapi.json`, request logging at debug level, same-origin check for cookie-authenticated writes.
 - All PUT upserts return 200 (never 201); POST creations return 201.
 
-## Remaining work (for the next session)
+## Remaining work
 
-In priority order:
-
-1. **Verify on real Postgres and Docker**: run `pnpm check` with Docker available (Testcontainers) and fix anything PGlite hid; run `docker compose up --build`, then `curl` with a token (verification item 4). Check image size and that `wget` healthchecks work in the alpine images.
-2. **Phase 4: web UI** (step 19), depends only on `@money/api-client`: app shell with tabs, login (`POST /api/auth/sign-in/username`, session cookie), calendar view, add-transaction modal, then budget, statistics, accounts/net worth views, search bar, invite join page (`/invite/{token}`, the server already builds that URL), settings and API-key screens, next-intl (en, it), light/dark, Playwright e2e. Add Tailwind, shadcn/ui, TanStack Query then. Server-rendered pages must forward request cookies to the client (`headers` option of `createApiClient`).
-3. **Gaps in the v1 API** the UI will need:
-   - Autocomplete for transaction names and tags (no endpoint yet; tags are created implicitly by transactions, there is no tag list/rename/delete).
-   - Account type suggestions (`type` is free text).
-   - Change password / logout flows are only available through Better Auth's `/api/auth/*` routes (not in `openapi.json`); decide whether to wrap them.
-   - Password reset without email, user deletion and group-admin transfer remain open product questions.
-   - SMTP settings are parsed but nothing sends email; invite links are returned in the admin response only.
-   - CORS is not configured (third-party browser frontends on another origin will need it).
-   - Calendar, balances and statistics cover every account the caller can read; budget endpoints cover only the caller's own user budget. There is no parameter yet to pick which owners (own, groups, shares) to include, which the UI checkbox needs once groups and sharing exist.
-   - In statistics the Fees group is reported with the owner's Fees category id.
-4. **Housekeeping**: a `drizzle-kit` schema-vs-migrations drift check in `pnpm check`; startup bootstrap is not safe if two app instances create the admin at once (single container assumed); no `deleted_at` yet (v3).
-5. **Phase 5 (v2)**: groups (tables, `memberships` and role logic in `authz.ts` exist; no routes, no group creation seeding via `seedOwner`), sharing (`shares` table and `can()` support exist; no routes), recurrence (`repetitions` table, unique `(repetition_id, occurrence_date)` and the domain generator exist; no materialization on read/write, no edit-scope logic), notifications (tables exist; web-push with VAPID env vars not started). **v3**: offline sync with Dexie, `deleted_at` tombstones.
+Moved to [2-ui-plan.md](2-ui-plan.md): API gaps, the web UI, and the deferred items (v2/v3, known gaps). Docker and real-Postgres verification stay open (see the table above).
 
 ## Stack
 
@@ -72,7 +58,7 @@ In priority order:
 | `packages/domain` | Pure TypeScript with no IO: money, rules, calculations | nothing |
 | `packages/server` | Drizzle schema, services, Better Auth, Hono app, env config | `domain` |
 | `packages/api-client` | Types and client generated from OpenAPI | nothing |
-| `apps/web` | Next.js UI | `api-client` only |
+| `apps/web` | Next.js UI | `api-client` only (plan 2 also allows the pure `domain`) |
 
 - Only server import in `apps/web`: catch-all route `app/api/[[...route]]/route.ts` mounting the Hono app (standard Request/Response), plus a startup hook running migrations.
 - Lint rules (`eslint-plugin-boundaries` or `no-restricted-imports`) enforce the table above; that one route is the single exception.
@@ -148,13 +134,6 @@ API conventions (apply to every route):
 
 Exit: contract tests green; UI can start from the generated client.
 
-### Phase 4: web UI (depends on step 17) - NOT STARTED (placeholder page only)
-19. App shell with tabs, login, calendar view, add-transaction modal; then budget, statistics, accounts views. next-intl (en, it), light/dark. Playwright e2e for main flows.
-
-### Phase 5: later - NOT STARTED (schema and authz groundwork exist, see Status)
-- v2: groups, sharing, recurrence materialization, notifications (web-push, VAPID keys from env)
-- v3: offline sync (Dexie)
-
 ## Relevant files (to be created)
 - `pnpm-workspace.yaml`, root `package.json`, `tsconfig.base.json`, `eslint.config.mjs`
 - `packages/domain/src/`: money, conversion, time, balance, budget, search, recurrence
@@ -168,7 +147,7 @@ Exit: contract tests green; UI can start from the generated client.
 2. Domain unit tests cover: last-day-of-month clamping, 133.33% bar boundaries, conversion round trips with 0 and 10 decimal currencies, timezone day boundaries.
 3. Contract tests cover: all five transaction types, account deletion removing its transactions, permission denial across users.
 4. `docker compose up --build` starts app and DB, runs migrations, creates the admin from env vars; `curl` with a token returns data.
-5. Lint boundary check fails if `apps/web` imports `server` or `domain` outside the one allowed route (negative test included).
+5. Lint boundary check fails if `apps/web` imports `server` or `domain` outside the one allowed route (negative test included). Plan 2 relaxes this for the pure `domain` package; `server` stays banned.
 6. API keys are stored hashed; a revoked key is rejected.
 
 ## Decisions
@@ -178,7 +157,7 @@ Exit: contract tests green; UI can start from the generated client.
 - Assumed defaults:
   - API amounts are integer minor-unit strings plus currency code.
   - A transfer is one row with destination account and fee; deleting an account also deletes its transfers and changes the other account's balance (open question in the spec).
-- In scope now: backend and infrastructure. Out of scope: UI, groups, sharing, recurrence, notifications, offline sync.
+- In scope now: backend and infrastructure. Out of scope: UI, groups, sharing, recurrence, notifications, offline sync (UI is in plan 2; the rest is deferred there).
 
 ## Risks
 - Next.js standalone build may not resolve workspace packages: proven in Phase 0.

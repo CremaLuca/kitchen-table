@@ -93,4 +93,4 @@ Out of scope for v1 (decided):
 ## Open Questions
 See the "Open questions" section in [expense-tracker.md](expense-tracker.md).
 
-Still open after the backend implementation: user deletion, password reset without email, group admin transfer, sharing revocation, per-type notification preferences, API versioning policy beyond the `/api/v1` prefix, backup/restore guidance, licensing, project name. Implementation status and remaining work: [plans/implementation-plan.md](plans/implementation-plan.md).
+Still open after the backend implementation: user deletion, password reset without email, group admin transfer, sharing revocation, per-type notification preferences, API versioning policy beyond the `/api/v1` prefix, backup/restore guidance, licensing, project name. Implementation status and remaining work: [plans/1-starting-plan.md](plans/1-starting-plan.md).

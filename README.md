@@ -1,6 +1,6 @@
 # Expense tracker
 
-Self-hosted, multi-user, multi-currency expense tracker. Product behavior: [expense-tracker.md](expense-tracker.md), decisions: [PRODUCT_SPEC.md](PRODUCT_SPEC.md), build plan: [plans/implementation-plan.md](plans/implementation-plan.md).
+Self-hosted, multi-user, multi-currency expense tracker. Product behavior: [expense-tracker.md](expense-tracker.md), decisions: [PRODUCT_SPEC.md](PRODUCT_SPEC.md), build plan: [plans/1-starting-plan.md](plans/1-starting-plan.md).
 
 Status: backend (domain, server, REST API, generated client) is implemented; the web UI is a placeholder.
 
