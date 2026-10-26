@@ -1,0 +1,403 @@
+import { sql } from 'drizzle-orm';
+import type { AppDeps } from '../../context';
+import { assertAdmin } from '../../authz';
+import { createApiKey, listApiKeys, revokeApiKey } from '../../services/apikeys';
+import {
+  getDefaultSettings,
+  getUserSettings,
+  updateDefaultSettings,
+  updateUserSettings,
+} from '../../services/settings';
+import {
+  acceptInvite,
+  assertUsername,
+  createInvite,
+  createUser,
+  getUser,
+  inspectInvite,
+  listInvites,
+  listUsers,
+  revokeInvite,
+} from '../../services/users';
+import {
+  authErrors,
+  json,
+  lookupErrors,
+  noContent,
+  route,
+  security,
+  writeErrors,
+  type App,
+} from '../helpers';
+import { serializeApiKey, serializeSettings, serializeUser } from '../serialize';
+import {
+  ApiKeySchema,
+  ErrorSchema,
+  Instant,
+  Language,
+  SettingsPatchSchema,
+  SettingsSchema,
+  UserSchema,
+  z,
+} from '../schemas';
+
+const NewUserSchema = z.object({
+  username: z.string().regex(/^[a-zA-Z0-9_.]{3,30}$/),
+  password: z.string().min(8).max(128),
+  name: z.string().min(1).max(100).optional(),
+  language: Language.optional(),
+});
+
+const InviteSchema = z
+  .object({
+    id: z.string(),
+    email: z.string().nullable(),
+    expiresAt: Instant,
+    usedAt: Instant.nullable(),
+    createdAt: Instant,
+  })
+  .openapi('Invite');
+
+const CreatedInviteSchema = InviteSchema.extend({
+  token: z.string().openapi({ description: 'Shown once; share the url with the invitee' }),
+  url: z.string(),
+}).openapi('CreatedInvite');
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+export function registerAccountRoutes(app: App, deps: AppDeps): void {
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/health',
+      tags: ['System'],
+      summary: 'Liveness and database check',
+      responses: {
+        200: json(z.object({ status: z.literal('ok') }), 'Healthy'),
+        503: json(ErrorSchema, 'Database unreachable'),
+      },
+    }),
+    async (c) => {
+      try {
+        await deps.db.execute(sql`select 1`);
+      } catch (e) {
+        deps.logger.error({ err: e }, 'health check failed');
+        return c.json({ code: 'unavailable', message: 'Database unreachable' }, 503);
+      }
+      return c.json({ status: 'ok' as const }, 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/me',
+      tags: ['Me'],
+      security,
+      responses: { 200: json(UserSchema, 'The authenticated user'), ...authErrors },
+    }),
+    async (c) => c.json(serializeUser(await getUser(deps, c.get('actor').userId)), 200),
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/settings',
+      tags: ['Me'],
+      security,
+      responses: { 200: json(SettingsSchema, 'Your settings'), ...authErrors },
+    }),
+    async (c) =>
+      c.json(serializeSettings(await getUserSettings(deps.db, c.get('actor').userId)), 200),
+  );
+
+  app.openapi(
+    route({
+      method: 'put',
+      path: '/api/v1/settings',
+      tags: ['Me'],
+      security,
+      summary: 'Update your settings (timezone, first weekday, colors, language, default view)',
+      request: {
+        body: { required: true, content: { 'application/json': { schema: SettingsPatchSchema } } },
+      },
+      responses: { 200: json(SettingsSchema, 'Your settings'), ...writeErrors },
+    }),
+    async (c) =>
+      c.json(
+        serializeSettings(
+          await updateUserSettings(deps.db, c.get('actor').userId, c.req.valid('json'), deps.now()),
+        ),
+        200,
+      ),
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/api-keys',
+      tags: ['API keys'],
+      security,
+      responses: { 200: json(z.array(ApiKeySchema), 'Your API keys'), ...authErrors },
+    }),
+    async (c) => c.json((await listApiKeys(deps, c.get('actor').userId)).map(serializeApiKey), 200),
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/api-keys',
+      tags: ['API keys'],
+      security,
+      summary: 'Create an API key',
+      description: 'The plaintext key is returned once. Send it as `Authorization: Bearer <key>`.',
+      request: {
+        body: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.object({
+                name: z.string().min(1).max(100),
+                expiresInDays: z.number().int().min(1).max(3650).optional(),
+              }),
+            },
+          },
+        },
+      },
+      responses: {
+        201: json(ApiKeySchema.extend({ key: z.string() }).openapi('CreatedApiKey'), 'The new key'),
+        ...writeErrors,
+      },
+    }),
+    async (c) => {
+      const k = await createApiKey(deps, c.get('actor').userId, c.req.valid('json'));
+      return c.json({ ...serializeApiKey(k), key: k.key }, 201);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'delete',
+      path: '/api/v1/api-keys/{id}',
+      tags: ['API keys'],
+      security,
+      summary: 'Revoke an API key',
+      request: { params: z.object({ id: z.string() }) },
+      responses: { 204: noContent, ...lookupErrors },
+    }),
+    async (c) => {
+      await revokeApiKey(deps, c.get('actor').userId, c.req.valid('param').id);
+      return c.body(null, 204);
+    },
+  );
+
+  // Public invite flow
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/invites/{token}',
+      tags: ['Invites'],
+      summary: 'Check that an invite link is still usable',
+      request: { params: z.object({ token: z.string().min(10).max(200) }) },
+      responses: {
+        200: json(z.object({ email: z.string().nullable(), expiresAt: Instant }), 'Usable invite'),
+        404: json(ErrorSchema, 'Invalid, used or expired'),
+      },
+    }),
+    async (c) => {
+      const i = await inspectInvite(deps, c.req.valid('param').token);
+      return c.json({ email: i.email, expiresAt: i.expiresAt.toISOString() }, 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/invites/{token}/accept',
+      tags: ['Invites'],
+      summary: 'Join with a one-time invite link',
+      request: {
+        params: z.object({ token: z.string().min(10).max(200) }),
+        body: { required: true, content: { 'application/json': { schema: NewUserSchema } } },
+      },
+      responses: {
+        201: json(UserSchema, 'The new user'),
+        404: json(ErrorSchema, 'Invalid, used or expired'),
+        409: json(ErrorSchema, 'Username taken'),
+        422: json(ErrorSchema, 'Invalid input'),
+      },
+    }),
+    async (c) => {
+      const body = c.req.valid('json');
+      assertUsername(body.username);
+      const created = await acceptInvite(deps, c.req.valid('param').token, body);
+      return c.json(serializeUser(created), 201);
+    },
+  );
+
+  // Administrator
+  const adminTag = ['Admin'];
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/admin/users',
+      tags: adminTag,
+      security,
+      responses: { 200: json(z.array(UserSchema), 'All users'), ...authErrors },
+    }),
+    async (c) => {
+      assertAdmin(c.get('actor'));
+      return c.json((await listUsers(deps)).map(serializeUser), 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/admin/users',
+      tags: adminTag,
+      security,
+      summary: 'Create a user directly',
+      request: {
+        body: {
+          required: true,
+          content: {
+            'application/json': { schema: NewUserSchema.extend({ email: z.email().optional() }) },
+          },
+        },
+      },
+      responses: { 201: json(UserSchema, 'The new user'), ...writeErrors },
+    }),
+    async (c) => {
+      assertAdmin(c.get('actor'));
+      return c.json(serializeUser(await createUser(deps, c.req.valid('json'))), 201);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/admin/invites',
+      tags: adminTag,
+      security,
+      responses: { 200: json(z.array(InviteSchema), 'Invites'), ...authErrors },
+    }),
+    async (c) => {
+      assertAdmin(c.get('actor'));
+      const rows = await listInvites(deps);
+      return c.json(
+        rows.map((i) => ({
+          id: i.id,
+          email: i.email,
+          expiresAt: i.expiresAt.toISOString(),
+          usedAt: iso(i.usedAt),
+          createdAt: i.createdAt.toISOString(),
+        })),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/admin/invites',
+      tags: adminTag,
+      security,
+      summary: 'Create a one-time invite link',
+      description:
+        'Without an email the link is not bound to anyone: the first person to use it wins.',
+      request: {
+        body: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.object({
+                email: z.email().optional(),
+                expiresInHours: z
+                  .number()
+                  .int()
+                  .min(1)
+                  .max(24 * 30)
+                  .optional(),
+              }),
+            },
+          },
+        },
+      },
+      responses: {
+        201: json(CreatedInviteSchema, 'The invite, with its one-time link'),
+        ...writeErrors,
+      },
+    }),
+    async (c) => {
+      const actor = c.get('actor');
+      assertAdmin(actor);
+      const { invite, token, url } = await createInvite(deps, actor.userId, c.req.valid('json'));
+      return c.json(
+        {
+          id: invite.id,
+          email: invite.email,
+          expiresAt: invite.expiresAt.toISOString(),
+          usedAt: iso(invite.usedAt),
+          createdAt: invite.createdAt.toISOString(),
+          token,
+          url,
+        },
+        201,
+      );
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'delete',
+      path: '/api/v1/admin/invites/{id}',
+      tags: adminTag,
+      security,
+      summary: 'Revoke an unused invite',
+      request: { params: z.object({ id: z.uuid() }) },
+      responses: { 204: noContent, ...lookupErrors },
+    }),
+    async (c) => {
+      assertAdmin(c.get('actor'));
+      await revokeInvite(deps, c.req.valid('param').id);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/admin/default-settings',
+      tags: adminTag,
+      security,
+      responses: { 200: json(SettingsSchema, 'Defaults copied to new users'), ...authErrors },
+    }),
+    async (c) => {
+      assertAdmin(c.get('actor'));
+      return c.json(serializeSettings(await getDefaultSettings(deps.db)), 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'put',
+      path: '/api/v1/admin/default-settings',
+      tags: adminTag,
+      security,
+      summary: 'Update defaults for new users (existing users are unaffected)',
+      request: {
+        body: { required: true, content: { 'application/json': { schema: SettingsPatchSchema } } },
+      },
+      responses: { 200: json(SettingsSchema, 'Defaults'), ...writeErrors },
+    }),
+    async (c) => {
+      assertAdmin(c.get('actor'));
+      return c.json(
+        serializeSettings(await updateDefaultSettings(deps.db, c.req.valid('json'), deps.now())),
+        200,
+      );
+    },
+  );
+}

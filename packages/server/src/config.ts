@@ -1,0 +1,72 @@
+import { z } from 'zod';
+
+export const LANGUAGES = ['en', 'it'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v);
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(emptyToUndefined, schema.optional());
+
+const envSchema = z.object({
+  DATABASE_URL: z.string().min(1),
+  ADMIN_USERNAME: z.string().min(3).max(30),
+  ADMIN_PASSWORD: z.string().min(8),
+  ADMIN_NAME: optional(z.string().min(1)),
+  ADMIN_EMAIL: optional(z.email()),
+  DEFAULT_LANGUAGE: z.enum(LANGUAGES).default('en'),
+  PUBLIC_URL: z.url(),
+  AUTH_BASE_URL: optional(z.url()),
+  BETTER_AUTH_SECRET: z.string().min(32),
+  SMTP_HOST: optional(z.string()),
+  SMTP_PORT: optional(z.coerce.number().int().positive()),
+  SMTP_USER: optional(z.string()),
+  SMTP_PASSWORD: optional(z.string()),
+  SMTP_FROM: optional(z.string()),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+});
+
+export interface AppConfig {
+  databaseUrl: string;
+  admin: { username: string; password: string; name: string; email: string | undefined };
+  defaultLanguage: Language;
+  publicUrl: string;
+  authBaseUrl: string;
+  authSecret: string;
+  smtp: { host: string; port: number; user?: string; password?: string; from: string } | null;
+  logLevel: z.infer<typeof envSchema>['LOG_LEVEL'];
+}
+
+export class ConfigError extends Error {}
+
+export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    const problems = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new ConfigError(`Invalid environment: ${problems}`);
+  }
+  const e = parsed.data;
+  const publicUrl = e.PUBLIC_URL.replace(/\/+$/, '');
+  return {
+    databaseUrl: e.DATABASE_URL,
+    admin: {
+      username: e.ADMIN_USERNAME,
+      password: e.ADMIN_PASSWORD,
+      name: e.ADMIN_NAME ?? e.ADMIN_USERNAME,
+      email: e.ADMIN_EMAIL,
+    },
+    defaultLanguage: e.DEFAULT_LANGUAGE,
+    publicUrl,
+    authBaseUrl: (e.AUTH_BASE_URL ?? publicUrl).replace(/\/+$/, ''),
+    authSecret: e.BETTER_AUTH_SECRET,
+    smtp: e.SMTP_HOST
+      ? {
+          host: e.SMTP_HOST,
+          port: e.SMTP_PORT ?? 587,
+          ...(e.SMTP_USER ? { user: e.SMTP_USER } : {}),
+          ...(e.SMTP_PASSWORD ? { password: e.SMTP_PASSWORD } : {}),
+          from: e.SMTP_FROM ?? `no-reply@${new URL(publicUrl).hostname}`,
+        }
+      : null,
+    logLevel: e.LOG_LEVEL,
+  };
+}

@@ -10,13 +10,14 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm -r --if-present run typecheck",
+    "typecheck": "pnpm -r --if-present run typecheck && tsc -p tsconfig.json",
     "test": "vitest run",
     "openapi:generate": "tsx scripts/openapi.ts",
     "openapi:check": "tsx scripts/openapi.ts --check",
     "db:generate": "pnpm --filter @money/server run db:generate",
     "db:migrate": "pnpm --filter @money/server run db:migrate",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run openapi:check"
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run openapi:check",
+    "hooks:install": "git config core.hooksPath scripts/hooks"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -28,7 +29,7 @@
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.10",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
+    "typescript": "5.9.3",
     "typescript-eslint": "^8.72.0",
     "vitest": "^5.0.5"
   }

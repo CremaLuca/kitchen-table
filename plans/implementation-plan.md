@@ -4,6 +4,58 @@ Spec: [expense-tracker.md](../expense-tracker.md), decisions: [PRODUCT_SPEC.md](
 
 Build the backend as TypeScript packages in a pnpm workspace, with no Next.js dependency in the core. The Next.js app is a thin UI that reaches the backend only through the public REST API, via a typed client generated from the OpenAPI spec. Backend first, UI later.
 
+## Status (updated 2026-10-26)
+
+Phases 0-3 are implemented. Phase 4 (UI) and Phase 5 (v2/v3) are not started. `pnpm check` is green: 202 tests (domain 50, server 146, repo boundary tests 6), lint, typecheck, OpenAPI drift check.
+
+### Verification list
+
+| # | Item | State |
+|---|---|---|
+| 1 | `pnpm check` on a clean checkout | Done (Windows, Node 26, pnpm 12.15). Not yet tried on a fresh clone |
+| 2 | Domain tests: month-end clamping, 133.33% boundaries, conversion round trips (0/2/10 decimals), timezone/DST boundaries | Done |
+| 3 | Contract tests: five transaction types, account deletion cascade, cross-user denial | Done, but ran on PGlite (see below), not Testcontainers Postgres |
+| 4 | `docker compose up --build` | **Not run**: no Docker on the dev machine. `Dockerfile` and `docker-compose.yml` are written but unverified. The same standalone build (`next build`, `node apps/web/.next/standalone/apps/web/server.js`) was run against a PGlite socket server: migrations, admin bootstrap, login, API key, `curl`-style token calls and `/api/v1/health` all worked |
+| 5 | Lint boundary negative test | Done (`tests/boundaries.test.ts`) |
+| 6 | API keys hashed, revoked key rejected | Done (`packages/server/test/users.test.ts`) |
+
+### Where things are
+
+- Root: `package.json` scripts (`check`, `lint`, `typecheck`, `test`, `openapi:generate`, `openapi:check`, `db:generate`, `db:migrate`, `hooks:install`), `eslint.config.mjs` (boundaries via `no-restricted-imports`), `vitest.config.ts` (projects), `scripts/openapi.ts` (writes/checks `openapi.json` and `packages/api-client/src/schema.ts`), `scripts/hooks/pre-push`, `README.md`.
+- `packages/domain/src`: `money`, `conversion`, `time`, `balance` (effects, balances, net worth, daily totals), `calendar`, `statistics`, `budget`, `search`, `recurrence`, `types`. Tests in `packages/domain/test`.
+- `packages/server/src`: `config.ts`, `logger.ts`, `db/` (`schema.ts`, generated `auth-schema.ts`, `index.ts` with advisory-locked migrator), `auth/` (Better Auth factory, bootstrap), `authz.ts`, `errors.ts`, `concurrency.ts`, `services/` (one file per area), `http/` (`app.ts`, `schemas.ts`, `serialize.ts`, `routes/*`), `i18n/defaults.ts`, `runtime.ts`, `openapi.ts`. Migrations in `packages/server/drizzle`.
+- `packages/server/test`: `harness.ts` (per-file database, in-process app, API-key clients, mutable clock), `global-setup.ts`, and `auth`, `transactions`, `reports`, `users`, `permissions` (route matrix), `client` tests.
+- `apps/web`: placeholder page, catch-all `app/api/[[...route]]/route.ts`, `instrumentation.ts`, `next.config.ts` (standalone, `outputFileTracingRoot`, `transpilePackages`, traced `drizzle/` folder).
+
+### Deviations from the plan
+
+- TypeScript is pinned to 5.9.3: `openapi-typescript` 7 needs the TS 5 compiler API and breaks on TS 7.
+- Test database: `global-setup.ts` tries Testcontainers (one container per run, one database per file), honors `TEST_DATABASE_URL`, and falls back to in-process PGlite when Docker is missing. All tests so far ran on the PGlite fallback. Run them once on real Postgres before trusting constraints and the advisory lock.
+- `packages/server/scripts/pglite-server.ts` (dev only) serves PGlite over the Postgres protocol so the app can run without Docker.
+- Better Auth: `apikey` plugin lives in `@better-auth/api-key` (1.7.12). Rate limiting is disabled. The auth schema is generated with the Better Auth CLI (`pnpm dlx @better-auth/cli generate --config auth.cli.ts --output src/db/auth-schema.ts`, run in `packages/server`). `user` has an extra `is_admin` column. `emailAndPassword.autoSignIn` is off; `/api/auth/sign-up/*` is blocked, users come from invites or the admin endpoint. Better Auth requires an email, so users without one get `<username>@users.invalid`.
+- API-key authentication is done in our middleware (`Authorization: Bearer` verified with `auth.api.verifyApiKey`); API-key list and revoke use the `apikey` table directly because Better Auth's list/delete need a session.
+- Migrations folder is found via `MIGRATIONS_DIR` or by walking up from the working directory (a bundler cannot resolve a `new URL(..., import.meta.url)` path). The Dockerfile sets `MIGRATIONS_DIR`.
+- Added beyond the plan: `invites` table, `transaction_tags` and `budget_items` tables, `GET /api/v1/me`, invite inspect/revoke/list endpoints, `POST /api/v1/admin/users`, `targetBalance` for adjustments, `GET /api/v1/openapi.json`, request logging at debug level, same-origin check for cookie-authenticated writes.
+- All PUT upserts return 200 (never 201); POST creations return 201.
+
+## Remaining work (for the next session)
+
+In priority order:
+
+1. **Verify on real Postgres and Docker**: run `pnpm check` with Docker available (Testcontainers) and fix anything PGlite hid; run `docker compose up --build`, then `curl` with a token (verification item 4). Check image size and that `wget` healthchecks work in the alpine images.
+2. **Phase 4: web UI** (step 19), depends only on `@money/api-client`: app shell with tabs, login (`POST /api/auth/sign-in/username`, session cookie), calendar view, add-transaction modal, then budget, statistics, accounts/net worth views, search bar, invite join page (`/invite/{token}`, the server already builds that URL), settings and API-key screens, next-intl (en, it), light/dark, Playwright e2e. Add Tailwind, shadcn/ui, TanStack Query then. Server-rendered pages must forward request cookies to the client (`headers` option of `createApiClient`).
+3. **Gaps in the v1 API** the UI will need:
+   - Autocomplete for transaction names and tags (no endpoint yet; tags are created implicitly by transactions, there is no tag list/rename/delete).
+   - Account type suggestions (`type` is free text).
+   - Change password / logout flows are only available through Better Auth's `/api/auth/*` routes (not in `openapi.json`); decide whether to wrap them.
+   - Password reset without email, user deletion and group-admin transfer remain open product questions.
+   - SMTP settings are parsed but nothing sends email; invite links are returned in the admin response only.
+   - CORS is not configured (third-party browser frontends on another origin will need it).
+   - Calendar, balances and statistics cover every account the caller can read; budget endpoints cover only the caller's own user budget. There is no parameter yet to pick which owners (own, groups, shares) to include, which the UI checkbox needs once groups and sharing exist.
+   - In statistics the Fees group is reported with the owner's Fees category id.
+4. **Housekeeping**: a `drizzle-kit` schema-vs-migrations drift check in `pnpm check`; startup bootstrap is not safe if two app instances create the admin at once (single container assumed); no `deleted_at` yet (v3).
+5. **Phase 5 (v2)**: groups (tables, `memberships` and role logic in `authz.ts` exist; no routes, no group creation seeding via `seedOwner`), sharing (`shares` table and `can()` support exist; no routes), recurrence (`repetitions` table, unique `(repetition_id, occurrence_date)` and the domain generator exist; no materialization on read/write, no edit-scope logic), notifications (tables exist; web-push with VAPID env vars not started). **v3**: offline sync with Dexie, `deleted_at` tombstones.
+
 ## Stack
 
 - pnpm monorepo, TypeScript strict
@@ -30,14 +82,14 @@ Build the backend as TypeScript packages in a pnpm workspace, with no Next.js de
 
 ## Steps
 
-### Phase 0: scaffold (blocks everything else)
+### Phase 0: scaffold (blocks everything else) - DONE (Docker image unverified)
 1. pnpm workspace, strict shared TS base config, ESLint with boundary rules, Prettier, Vitest.
 2. Multi-stage `Dockerfile` (Next.js `output: standalone`) and an example `docker-compose.yml` with env vars only, including a Postgres and app healthcheck. Prove early, with a stub Hono route in the catch-all (`runtime = "nodejs"`), that the standalone build resolves workspace packages (`transpilePackages`, `outputFileTracingRoot`).
 3. Scripts `pnpm check` (lint, typecheck, test, OpenAPI drift check) and `pnpm db:migrate`. Optional local git pre-push hook running `pnpm check`.
 
 Exit: `pnpm check` is green on an empty skeleton and the Docker image starts and answers the stub route.
 
-### Phase 1: `domain` package (parallel with Phase 2 steps 11-13)
+### Phase 1: `domain` package (parallel with Phase 2 steps 11-13) - DONE
 Rule: `domain` does all aggregation and classification on in-memory rows. The server loads the rows for the requested range and passes them in (data is small: at most 5 users). Revisit with SQL aggregates only if measured slow.
 
 4. Money: integer minor units, per-currency precision (bigint), parse/format, rounding.
@@ -50,7 +102,7 @@ Rule: `domain` does all aggregation and classification on in-memory rows. The se
 
 Exit: all domain tests green; no IO imports in the package.
 
-### Phase 2: server base (depends on Phase 0)
+### Phase 2: server base (depends on Phase 0) - DONE
 
 Decisions to lock before step 12 (they change the schema):
 - Custom currencies are per owner, seeded from an ISO list with precision; precision is immutable once any transaction uses the currency.
@@ -72,7 +124,7 @@ Decisions to lock before step 12 (they change the schema):
 
 Exit: harness green, admin can log in, API key authenticates, authz unit tests green.
 
-### Phase 3: v1 API (depends on Phases 1 and 2)
+### Phase 3: v1 API (depends on Phases 1 and 2) - DONE
 API conventions (apply to every route):
 - Prefix `/api/v1`; API key in `Authorization: Bearer`.
 - Error shape `{ code, message, details? }`; cursor pagination for transactions and search.
@@ -96,10 +148,10 @@ API conventions (apply to every route):
 
 Exit: contract tests green; UI can start from the generated client.
 
-### Phase 4: web UI (depends on step 17)
+### Phase 4: web UI (depends on step 17) - NOT STARTED (placeholder page only)
 19. App shell with tabs, login, calendar view, add-transaction modal; then budget, statistics, accounts views. next-intl (en, it), light/dark. Playwright e2e for main flows.
 
-### Phase 5: later
+### Phase 5: later - NOT STARTED (schema and authz groundwork exist, see Status)
 - v2: groups, sharing, recurrence materialization, notifications (web-push, VAPID keys from env)
 - v3: offline sync (Dexie)
 

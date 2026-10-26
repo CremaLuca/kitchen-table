@@ -1,0 +1,193 @@
+import { parseMinorUnits } from '@money/domain';
+import type { AppDeps } from '../../context';
+import { exportCsv } from '../../services/export';
+import { searchTransactions } from '../../services/search';
+import {
+  deleteTransaction,
+  getTransaction,
+  listTransactions,
+  upsertTransaction,
+  type TransactionInput,
+} from '../../services/transactions';
+import { json, lookupErrors, noContent, route, security, writeErrors, type App } from '../helpers';
+import { serializeTransaction } from '../serialize';
+import {
+  LocalDateText,
+  Page,
+  TransactionInputSchema,
+  TransactionPageSchema,
+  TransactionSchema,
+  Uuid,
+  z,
+} from '../schemas';
+
+const big = (v: string | undefined) => (v === undefined ? undefined : parseMinorUnits(v));
+
+function toInput(body: z.infer<typeof TransactionInputSchema>): TransactionInput {
+  const common = {
+    type: body.type,
+    accountId: body.accountId,
+    occurredAt: new Date(body.occurredAt),
+    currency: body.currency,
+    name: body.name,
+    notes: body.notes,
+    tags: body.tags,
+    updatedAt: body.updatedAt,
+  };
+  switch (body.type) {
+    case 'expense':
+    case 'earning':
+      return { ...common, amount: big(body.amount), categoryId: body.categoryId };
+    case 'transfer':
+      return {
+        ...common,
+        amount: big(body.amount),
+        destinationAccountId: body.destinationAccountId,
+        fee: big(body.fee),
+      };
+    case 'conversion':
+      return {
+        ...common,
+        amount: big(body.amount),
+        destinationCurrency: body.destinationCurrency,
+        destinationAmount: big(body.destinationAmount),
+        rate: body.rate,
+      };
+    case 'adjustment':
+      return { ...common, amount: big(body.amount), targetBalance: big(body.targetBalance) };
+  }
+}
+
+export function registerTransactions(app: App, deps: AppDeps): void {
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/transactions',
+      tags: ['Transactions'],
+      security,
+      summary: 'List transactions, newest first',
+      request: {
+        query: z.object({
+          from: LocalDateText.optional(),
+          to: LocalDateText.optional(),
+          accountId: Uuid.optional(),
+          type: z.enum(['expense', 'earning', 'transfer', 'conversion', 'adjustment']).optional(),
+          ...Page,
+        }),
+      },
+      responses: { 200: json(TransactionPageSchema, 'A page of transactions'), ...writeErrors },
+    }),
+    async (c) => {
+      const page = await listTransactions(deps, c.get('actor'), c.req.valid('query'));
+      return c.json(
+        { items: page.items.map(serializeTransaction), nextCursor: page.nextCursor },
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/transactions/export.csv',
+      tags: ['Transactions'],
+      security,
+      summary: 'Export transactions as CSV',
+      request: {
+        query: z.object({ from: LocalDateText.optional(), to: LocalDateText.optional() }),
+      },
+      responses: {
+        200: { description: 'CSV file', content: { 'text/csv': { schema: z.string() } } },
+        ...writeErrors,
+      },
+    }),
+    async (c) => {
+      const csv = await exportCsv(deps, c.get('actor'), c.req.valid('query'));
+      return c.body(csv, 200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="transactions.csv"',
+      });
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/transactions/{id}',
+      tags: ['Transactions'],
+      security,
+      request: { params: z.object({ id: Uuid }) },
+      responses: { 200: json(TransactionSchema, 'The transaction'), ...lookupErrors },
+    }),
+    async (c) =>
+      c.json(
+        serializeTransaction(await getTransaction(deps, c.get('actor'), c.req.valid('param').id)),
+        200,
+      ),
+  );
+
+  app.openapi(
+    route({
+      method: 'put',
+      path: '/api/v1/transactions/{id}',
+      tags: ['Transactions'],
+      security,
+      summary: 'Create or update a transaction by client-generated id',
+      description:
+        'Idempotent: repeating an identical request succeeds. Changing an existing transaction requires the updatedAt you last read, otherwise 409.',
+      request: {
+        params: z.object({ id: Uuid }),
+        body: {
+          required: true,
+          content: { 'application/json': { schema: TransactionInputSchema } },
+        },
+      },
+      responses: { 200: json(TransactionSchema, 'The transaction'), ...writeErrors },
+    }),
+    async (c) => {
+      const { dto } = await upsertTransaction(
+        deps,
+        c.get('actor'),
+        c.req.valid('param').id,
+        toInput(c.req.valid('json')),
+      );
+      return c.json(serializeTransaction(dto), 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'delete',
+      path: '/api/v1/transactions/{id}',
+      tags: ['Transactions'],
+      security,
+      request: { params: z.object({ id: Uuid }) },
+      responses: { 204: noContent, ...lookupErrors },
+    }),
+    async (c) => {
+      await deleteTransaction(deps, c.get('actor'), c.req.valid('param').id);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/search',
+      tags: ['Search'],
+      security,
+      summary: 'Search transactions of non-hidden accounts',
+      description:
+        'Free text searches all fields. Keywords: name, note, tag, type, account, category, amount, date, currency, e.g. `coffee type: expense amount: >=3 date: 2026-10`.',
+      request: { query: z.object({ q: z.string().max(500), ...Page }) },
+      responses: { 200: json(TransactionPageSchema, 'A page of matches'), ...writeErrors },
+    }),
+    async (c) => {
+      const page = await searchTransactions(deps, c.get('actor'), c.req.valid('query'));
+      return c.json(
+        { items: page.items.map(serializeTransaction), nextCursor: page.nextCursor },
+        200,
+      );
+    },
+  );
+}

@@ -1,0 +1,365 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildOpenApiDocument } from '../src';
+import { can, visibleOwners, type Actor } from '../src/authz';
+import { startTestApp, type Client, type Reply, type TestApp } from './harness';
+
+type Spec = { paths: Record<string, Record<string, { security?: unknown[] }>> };
+const spec = buildOpenApiDocument() as Spec;
+const operations = Object.entries(spec.paths).flatMap(([path, methods]) =>
+  Object.entries(methods).map(([method, op]) => ({
+    key: `${method.toUpperCase()} ${path}`,
+    method: method.toUpperCase(),
+    path,
+    secured: Boolean(op.security?.length),
+  })),
+);
+
+const PUBLIC = new Set([
+  'GET /api/v1/health',
+  'GET /api/v1/invites/{token}',
+  'POST /api/v1/invites/{token}/accept',
+]);
+
+let t: TestApp;
+let alice: Client;
+let bob: Client;
+const fx = {
+  account: randomUUID(),
+  account2: randomUUID(),
+  tx: randomUUID(),
+  category: randomUUID(),
+  groceries: '',
+  apiKeyId: '',
+};
+
+beforeAll(async () => {
+  t = await startTestApp(new Date('2026-10-01T00:00:00Z'));
+  alice = await t.newUser('alice');
+  bob = await t.newUser('bob');
+  await alice.put('/api/v1/currencies/ALICECOIN', { name: 'Alice coin', precision: 4 });
+  await alice.put(`/api/v1/accounts/${fx.account}`, {
+    name: 'Alice main',
+    type: 'Cash',
+    defaultCurrency: 'EUR',
+    initialBalance: '1000',
+  });
+  await alice.put(`/api/v1/accounts/${fx.account2}`, {
+    name: 'Alice other',
+    type: 'Cash',
+    defaultCurrency: 'EUR',
+  });
+  fx.groceries = (await alice.get('/api/v1/categories')).body.find(
+    (c: any) => c.name === 'Groceries',
+  ).id;
+  await alice.put(`/api/v1/categories/${fx.category}`, { kind: 'expense', name: 'Alice only' });
+  await alice.put(`/api/v1/transactions/${fx.tx}`, {
+    type: 'expense',
+    accountId: fx.account,
+    currency: 'EUR',
+    amount: '500',
+    occurredAt: '2026-10-02T10:00:00Z',
+    categoryId: fx.groceries,
+    name: 'private purchase',
+  });
+  await alice.put('/api/v1/budget', {
+    periodicity: 'monthly',
+    items: [{ categoryId: null, currency: 'EUR', amount: '1000' }],
+  });
+  fx.apiKeyId = (await alice.post('/api/v1/api-keys', { name: 'a' })).body.id;
+  t.clock.now = new Date('2026-10-25T12:00:00Z');
+});
+afterAll(() => t.close());
+
+const denied = (r: Reply) =>
+  expect([403, 404], `got ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`).toContain(r.status);
+const noLeak = (r: Reply) => {
+  expect(r.status).toBeLessThan(500);
+  const text = typeof r.body === 'string' ? r.body : JSON.stringify(r.body);
+  for (const secret of [
+    fx.account,
+    fx.account2,
+    fx.tx,
+    fx.category,
+    'private purchase',
+    'Alice main',
+    'ALICECOIN',
+    fx.apiKeyId,
+  ]) {
+    expect(text).not.toContain(secret);
+  }
+};
+
+/** What happens when bob (another user) calls each route aimed at alice's data. */
+const crossUser: Record<string, () => Promise<void>> = {
+  'GET /api/v1/me': async () => expect((await bob.get('/api/v1/me')).body.username).toBe('bob'),
+  'GET /api/v1/settings': async () => {
+    await alice.put('/api/v1/settings', { timezone: 'Asia/Tokyo' });
+    expect((await bob.get('/api/v1/settings')).body.timezone).toBe('UTC');
+  },
+  'PUT /api/v1/settings': async () => {
+    await alice.put('/api/v1/settings', { timezone: 'Asia/Tokyo' });
+    await bob.put('/api/v1/settings', { timezone: 'Europe/Rome' });
+    expect((await alice.get('/api/v1/settings')).body.timezone).toBe('Asia/Tokyo');
+  },
+  'GET /api/v1/api-keys': async () => noLeak(await bob.get('/api/v1/api-keys')),
+  'POST /api/v1/api-keys': async () => {
+    const k = await bob.post('/api/v1/api-keys', { name: 'bobs' });
+    expect((await alice.get('/api/v1/api-keys')).body.some((x: any) => x.id === k.body.id)).toBe(
+      false,
+    );
+  },
+  'DELETE /api/v1/api-keys/{id}': async () => {
+    denied(await bob.delete(`/api/v1/api-keys/${fx.apiKeyId}`));
+    expect((await alice.get('/api/v1/api-keys')).body.some((x: any) => x.id === fx.apiKeyId)).toBe(
+      true,
+    );
+  },
+
+  'GET /api/v1/currencies': async () => noLeak(await bob.get('/api/v1/currencies')),
+  'PUT /api/v1/currencies/{code}': async () => {
+    await bob.put('/api/v1/currencies/ALICECOIN', { name: 'Hijacked', precision: 0 });
+    const mine = (await alice.get('/api/v1/currencies')).body.find(
+      (c: any) => c.code === 'ALICECOIN',
+    );
+    expect(mine).toMatchObject({ name: 'Alice coin', precision: 4 });
+  },
+  'DELETE /api/v1/currencies/{code}': async () => {
+    // Currencies are per owner: bob can only ever touch his own ALICECOIN, if he has one.
+    expect([204, 403, 404]).toContain((await bob.delete('/api/v1/currencies/ALICECOIN')).status);
+    expect(
+      (await alice.get('/api/v1/currencies')).body.some((c: any) => c.code === 'ALICECOIN'),
+    ).toBe(true);
+  },
+
+  'GET /api/v1/categories': async () => noLeak(await bob.get('/api/v1/categories')),
+  'PUT /api/v1/categories/{id}': async () => {
+    denied(
+      await bob.put(`/api/v1/categories/${fx.category}`, { kind: 'expense', name: 'Hijacked' }),
+    );
+    expect(
+      (await alice.get('/api/v1/categories')).body.find((c: any) => c.id === fx.category).name,
+    ).toBe('Alice only');
+  },
+  'DELETE /api/v1/categories/{id}': async () => {
+    denied(await bob.delete(`/api/v1/categories/${fx.category}`));
+    expect(
+      (await alice.get('/api/v1/categories')).body.some((c: any) => c.id === fx.category),
+    ).toBe(true);
+  },
+
+  'GET /api/v1/accounts': async () => noLeak(await bob.get('/api/v1/accounts')),
+  'PUT /api/v1/accounts/{id}': async () => {
+    denied(
+      await bob.put(`/api/v1/accounts/${fx.account}`, {
+        name: 'Hijacked',
+        type: 'Cash',
+        defaultCurrency: 'EUR',
+      }),
+    );
+    expect(
+      (await alice.get('/api/v1/accounts')).body.find((a: any) => a.id === fx.account).name,
+    ).toBe('Alice main');
+  },
+  'DELETE /api/v1/accounts/{id}': async () => {
+    denied(await bob.delete(`/api/v1/accounts/${fx.account}`));
+    expect((await alice.get('/api/v1/accounts')).body.some((a: any) => a.id === fx.account)).toBe(
+      true,
+    );
+  },
+
+  'GET /api/v1/transactions': async () => {
+    noLeak(await bob.get('/api/v1/transactions'));
+    const filtered = await bob.get(`/api/v1/transactions?accountId=${fx.account}`);
+    noLeak(filtered);
+    expect(filtered.body.items).toEqual([]);
+  },
+  'GET /api/v1/transactions/export.csv': async () =>
+    noLeak(await bob.get('/api/v1/transactions/export.csv')),
+  'GET /api/v1/transactions/{id}': async () =>
+    denied(await bob.get(`/api/v1/transactions/${fx.tx}`)),
+  'PUT /api/v1/transactions/{id}': async () => {
+    const own = randomUUID();
+    await bob.put(`/api/v1/accounts/${own}`, { name: 'Bob', type: 'Cash', defaultCurrency: 'EUR' });
+    const body = {
+      type: 'expense',
+      currency: 'EUR',
+      amount: '1',
+      occurredAt: '2026-10-02T10:00:00Z',
+    };
+    denied(await bob.put(`/api/v1/transactions/${fx.tx}`, { ...body, accountId: own }));
+    denied(
+      await bob.put(`/api/v1/transactions/${randomUUID()}`, { ...body, accountId: fx.account }),
+    );
+    denied(
+      await bob.put(`/api/v1/transactions/${randomUUID()}`, {
+        ...body,
+        type: 'transfer',
+        accountId: own,
+        destinationAccountId: fx.account,
+      }),
+    );
+    expect((await alice.get(`/api/v1/transactions/${fx.tx}`)).body.amount).toBe('500');
+  },
+  'DELETE /api/v1/transactions/{id}': async () => {
+    denied(await bob.delete(`/api/v1/transactions/${fx.tx}`));
+    expect((await alice.get(`/api/v1/transactions/${fx.tx}`)).status).toBe(200);
+  },
+  'GET /api/v1/search': async () => noLeak(await bob.get('/api/v1/search?q=private')),
+
+  'GET /api/v1/balances': async () => noLeak(await bob.get('/api/v1/balances')),
+  'GET /api/v1/calendar': async () => {
+    const cal = (await bob.get('/api/v1/calendar?month=2026-10')).body;
+    expect(cal.totals).toEqual({ earnings: [], expenses: [], net: [] });
+  },
+  'GET /api/v1/budget': async () => denied(await bob.get('/api/v1/budget')),
+  'PUT /api/v1/budget': async () => {
+    const r = await bob.put('/api/v1/budget', {
+      periodicity: 'monthly',
+      items: [{ categoryId: fx.category, currency: 'EUR', amount: '5' }],
+    });
+    expect(r.status).toBe(422);
+    const own = await bob.put('/api/v1/budget', {
+      periodicity: 'yearly',
+      items: [{ categoryId: null, currency: 'EUR', amount: '5' }],
+    });
+    expect(own.status).toBe(200);
+    expect((await alice.get('/api/v1/budget')).body.periodicity).toBe('monthly');
+  },
+  'DELETE /api/v1/budget': async () => {
+    expect((await bob.delete('/api/v1/budget')).status).toBeLessThan(500);
+    expect((await alice.get('/api/v1/budget')).status).toBe(200);
+  },
+  'GET /api/v1/budget/status': async () => {
+    const r = await bob.get('/api/v1/budget/status');
+    noLeak(r);
+    expect(r.body.rows?.every((row: any) => row.spent === '0') ?? true).toBe(true);
+  },
+  'GET /api/v1/statistics': async () => {
+    const r = await bob.get('/api/v1/statistics?currency=EUR');
+    expect(r.body).toMatchObject({ expenses: [], earnings: [] });
+  },
+};
+
+describe('permission matrix', () => {
+  it('knows every route in the OpenAPI spec', () => {
+    const covered = new Set([...Object.keys(crossUser), ...PUBLIC]);
+    const adminOnly = operations
+      .filter((o) => o.path.startsWith('/api/v1/admin'))
+      .map((o) => o.key);
+    const missing = operations
+      .map((o) => o.key)
+      .filter((k) => !covered.has(k) && !adminOnly.includes(k));
+    expect(missing, 'add these routes to the cross-user permission matrix').toEqual([]);
+  });
+
+  it('marks exactly the intended routes as public', () => {
+    expect(
+      operations
+        .filter((o) => !o.secured)
+        .map((o) => o.key)
+        .sort(),
+    ).toEqual([...PUBLIC].sort());
+  });
+
+  describe.each(operations.filter((o) => o.secured))('$key', ({ key, method, path }) => {
+    const concrete = path.replace(/\{[^}]+\}/g, (m) => (m === '{id}' ? randomUUID() : 'x'));
+
+    it('rejects anonymous callers', async () => {
+      const r = await t.anonymous.request(
+        method,
+        concrete,
+        ['POST', 'PUT'].includes(method) ? {} : undefined,
+      );
+      expect(r.status).toBe(401);
+    });
+
+    if (path.startsWith('/api/v1/admin')) {
+      it('is denied to non-admin users', async () => {
+        const r = await alice.request(
+          method,
+          concrete,
+          ['POST', 'PUT'].includes(method) ? {} : undefined,
+        );
+        // Body validation runs before the handler, so an empty body may yield 400; the handler itself yields 403.
+        expect([400, 403]).toContain(r.status);
+      });
+      it('works for the administrator', async () => {
+        const r = await t.admin.get('/api/v1/admin/users');
+        expect(r.status).toBe(200);
+      });
+    } else {
+      it("cannot reach another user's data", async () => {
+        const check = crossUser[key];
+        expect(check, `no cross-user check for ${key}`).toBeDefined();
+        await check!();
+      });
+    }
+  });
+});
+
+describe('authorization core', () => {
+  const actor = (over: Partial<Actor> = {}): Actor => ({
+    userId: 'u1',
+    isAdmin: false,
+    memberships: [],
+    shares: [],
+    ...over,
+  });
+  const g = 'group-1';
+
+  it('owners can do everything with their own rows; strangers nothing', () => {
+    for (const action of ['read', 'write', 'manage'] as const) {
+      expect(can(actor(), action, { ownerType: 'user', ownerId: 'u1' })).toBe(true);
+      expect(can(actor(), action, { ownerType: 'user', ownerId: 'u2' })).toBe(false);
+    }
+  });
+
+  it('the app administrator gets no access to other users data', () => {
+    expect(can(actor({ isAdmin: true }), 'read', { ownerType: 'user', ownerId: 'u2' })).toBe(false);
+  });
+
+  it('group roles: viewer reads, editor writes, admin manages', () => {
+    const r = { ownerType: 'group' as const, ownerId: g };
+    const as = (role: 'viewer' | 'editor' | 'admin') =>
+      actor({ memberships: [{ groupId: g, role }] });
+    expect(['read', 'write', 'manage'].map((a) => can(as('viewer'), a as any, r))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(['read', 'write', 'manage'].map((a) => can(as('editor'), a as any, r))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(['read', 'write', 'manage'].map((a) => can(as('admin'), a as any, r))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(can(actor(), 'read', r)).toBe(false);
+  });
+
+  it('shares are read-only and can be limited to some accounts', () => {
+    const all = actor({ shares: [{ ownerUserId: 'u2', accountIds: null }] });
+    const some = actor({ shares: [{ ownerUserId: 'u2', accountIds: ['a1'] }] });
+    expect(can(all, 'read', { ownerType: 'user', ownerId: 'u2' })).toBe(true);
+    expect(can(all, 'write', { ownerType: 'user', ownerId: 'u2' })).toBe(false);
+    expect(can(some, 'read', { ownerType: 'user', ownerId: 'u2', accountId: 'a1' })).toBe(true);
+    expect(can(some, 'read', { ownerType: 'user', ownerId: 'u2', accountId: 'a2' })).toBe(false);
+  });
+
+  it('the scoping helper agrees with can()', () => {
+    const a = actor({
+      memberships: [{ groupId: g, role: 'viewer' }],
+      shares: [{ ownerUserId: 'u2', accountIds: null }],
+    });
+    expect(visibleOwners(a, 'read')).toEqual([
+      { ownerType: 'user', ownerId: 'u1' },
+      { ownerType: 'group', ownerId: g },
+      { ownerType: 'user', ownerId: 'u2' },
+    ]);
+    expect(visibleOwners(a, 'write')).toEqual([{ ownerType: 'user', ownerId: 'u1' }]);
+  });
+});
