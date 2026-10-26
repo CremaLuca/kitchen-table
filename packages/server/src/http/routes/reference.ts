@@ -2,8 +2,18 @@ import { parseMinorUnits } from '@money/domain';
 import { listAccounts, upsertAccount, deleteAccount } from '../../services/accounts';
 import { deleteCategory, listCategories, upsertCategory } from '../../services/categories';
 import { deleteCurrency, listCurrencies, upsertCurrency } from '../../services/currencies';
+import { suggest } from '../../services/suggestions';
 import type { AppDeps } from '../../context';
-import { json, lookupErrors, noContent, route, security, writeErrors, type App } from '../helpers';
+import {
+  authErrors,
+  json,
+  lookupErrors,
+  noContent,
+  route,
+  security,
+  writeErrors,
+  type App,
+} from '../helpers';
 import { serializeAccount, serializeCategory, serializeCurrency } from '../serialize';
 import {
   AccountSchema,
@@ -237,6 +247,29 @@ export function registerReference(app: App, deps: AppDeps): void {
     async (c) => {
       await deleteAccount(deps, c.get('actor'), c.req.valid('param').id);
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/suggestions',
+      tags: ['Suggestions'],
+      security,
+      summary: 'Autocomplete values for transaction names, tags and account types',
+      description:
+        'Distinct values from data you can read, prefix-matched on `q`. `accountType` also returns the built-in types.',
+      request: {
+        query: z.object({
+          kind: z.enum(['name', 'tag', 'accountType']),
+          q: z.string().max(100).optional(),
+        }),
+      },
+      responses: { 200: json(z.array(z.string()), 'Matching values'), ...authErrors },
+    }),
+    async (c) => {
+      const { kind, q } = c.req.valid('query');
+      return c.json(await suggest(deps, c.get('actor'), kind, q), 200);
     },
   );
 }

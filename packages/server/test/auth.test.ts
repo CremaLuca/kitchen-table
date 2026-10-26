@@ -22,6 +22,112 @@ describe('startup', () => {
   });
 });
 
+describe('login wrapper endpoints', () => {
+  const cookieOf = (headers: Headers) =>
+    headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ');
+  const login = (password = ADMIN_PASSWORD, extra: Record<string, string> = {}) =>
+    t.anonymous.request('POST', '/api/v1/auth/login', { username: 'admin', password }, extra);
+
+  it('logs in, sets the cookie and returns the user', async () => {
+    const r = await login();
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ username: 'admin', isAdmin: true });
+    const cookie = cookieOf(r.headers);
+    expect(cookie).toContain('better-auth.session_token');
+    const me = await t.anonymous.request('GET', '/api/v1/me', undefined, { cookie });
+    expect(me.status).toBe(200);
+  });
+
+  it('rejects wrong credentials and cross-origin logins', async () => {
+    expect((await login('nope-nope-1')).status).toBe(401);
+    expect((await login(ADMIN_PASSWORD, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await login(ADMIN_PASSWORD, { origin: 'http://localhost:3000' })).status).toBe(200);
+  });
+
+  it('logout clears the session', async () => {
+    const cookie = cookieOf((await login()).headers);
+    const out = await t.anonymous.request('POST', '/api/v1/auth/logout', {}, { cookie });
+    expect(out.status).toBe(204);
+    expect((await t.anonymous.request('GET', '/api/v1/me', undefined, { cookie })).status).toBe(
+      401,
+    );
+  });
+
+  it('changes the password only with the current one', async () => {
+    const u = await t.newUser('pwuser');
+    const sign = (password: string) =>
+      t.anonymous.post('/api/v1/auth/login', { username: 'pwuser', password });
+    const cookie = cookieOf((await sign('password-123')).headers);
+    const change = (body: object) =>
+      t.anonymous.request('POST', '/api/v1/auth/password', body, { cookie });
+
+    const bad = await change({ currentPassword: 'wrong-pass-1', newPassword: 'new-password-1' });
+    expect(bad.status).toBe(422);
+    expect(bad.body).toMatchObject({ code: 'invalid_password' });
+    expect((await change({ currentPassword: 'password-123', newPassword: 'short' })).status).toBe(
+      400,
+    );
+
+    const ok = await change({ currentPassword: 'password-123', newPassword: 'new-password-1' });
+    expect(ok.status).toBe(204);
+    expect((await sign('password-123')).status).toBe(401);
+    expect((await sign('new-password-1')).status).toBe(200);
+    expect((await u.get('/api/v1/me')).status).toBe(200);
+  });
+
+  it('refuses logout and password change with an API key', async () => {
+    expect((await t.admin.post('/api/v1/auth/logout')).status).toBe(401);
+    const r = await t.admin.post('/api/v1/auth/password', {
+      currentPassword: ADMIN_PASSWORD,
+      newPassword: 'whatever-123',
+    });
+    expect(r.status).toBe(401);
+  });
+});
+
+describe('suggestions', () => {
+  it('returns distinct names, tags and account types, prefix-filtered', async () => {
+    const s = await t.newUser('sugg');
+    const acc = '11111111-1111-4111-8111-111111111111';
+    await s.put(`/api/v1/accounts/${acc}`, {
+      name: 'Wallet',
+      type: 'Pocket',
+      defaultCurrency: 'EUR',
+    });
+    for (const [i, name] of ['Market', 'Market', 'Metro'].entries()) {
+      await s.put(`/api/v1/transactions/00000000-0000-4000-8000-00000000000${i}`, {
+        type: 'expense',
+        accountId: acc,
+        currency: 'EUR',
+        amount: '100',
+        occurredAt: '2026-10-20T10:00:00Z',
+        name,
+        tags: ['weekly'],
+      });
+    }
+    expect((await s.get('/api/v1/suggestions?kind=name')).body).toEqual(['Market', 'Metro']);
+    expect((await s.get('/api/v1/suggestions?kind=name&q=me')).body).toEqual(['Metro']);
+    expect((await s.get('/api/v1/suggestions?kind=tag&q=wee')).body).toEqual(['weekly']);
+    const types = (await s.get('/api/v1/suggestions?kind=accountType')).body;
+    expect(types).toEqual([
+      'Pocket',
+      'Cash',
+      'Checking account',
+      'Savings',
+      'Investments',
+      'Benefits',
+      'Lending',
+    ]);
+    expect((await s.get('/api/v1/suggestions?kind=accountType&q=ch')).body).toEqual([
+      'Checking account',
+    ]);
+    expect((await s.get('/api/v1/suggestions?kind=other')).status).toBe(400);
+  });
+});
+
 describe('authentication', () => {
   it('admin can log in with username and password and use the session', async () => {
     const login = await t.anonymous.post('/api/auth/sign-in/username', {

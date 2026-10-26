@@ -1,0 +1,47 @@
+{
+  "common": {
+    "appName": "Expense tracker",
+    "loading": "Loading…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "delete": "Delete"
+  },
+  "nav": {
+    "calendar": "Calendar",
+    "budget": "Budget",
+    "statistics": "Statistics",
+    "accounts": "Accounts",
+    "main": "Main navigation"
+  },
+  "topbar": {
+    "search": "Search",
+    "searchPlaceholder": "Search transactions",
+    "menu": "Menu",
+    "settings": "Settings",
+    "admin": "Administration",
+    "logout": "Log out",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System"
+  },
+  "transaction": {
+    "add": "Add transaction"
+  },
+  "login": {
+    "title": "Log in",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Log in",
+    "invalid": "Wrong username or password"
+  },
+  "money": {
+    "amount": "Amount",
+    "currency": "Currency"
+  },
+  "errors": {
+    "conflict": "This was changed elsewhere. Latest data loaded, please retry.",
+    "generic": "Something went wrong."
+  }
+}

@@ -1,6 +1,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
+import createNextIntlPlugin from 'next-intl/plugin';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -15,4 +16,4 @@ const config: NextConfig = {
   poweredByHeader: false,
 };
 
-export default config;
+export default createNextIntlPlugin('./i18n/request.ts')(config);

@@ -12,7 +12,7 @@ async function violations(filePath: string, code: string): Promise<string[]> {
 }
 
 describe('layer boundaries', () => {
-  it('apps/web may not import the server or domain', async () => {
+  it('apps/web may import the pure domain but not the server', async () => {
     expect(
       await violations(
         'apps/web/app/page.tsx',
@@ -24,7 +24,7 @@ describe('layer boundaries', () => {
         'apps/web/app/page.tsx',
         `import { money } from '@money/domain';\nexport const x = money;`,
       ),
-    ).toHaveLength(1);
+    ).toEqual([]);
     expect(
       await violations(
         'apps/web/lib/x.ts',

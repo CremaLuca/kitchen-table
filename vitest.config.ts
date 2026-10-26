@@ -5,6 +5,7 @@ export default defineConfig({
     projects: [
       'packages/domain',
       'packages/server',
+      'apps/web',
       { test: { name: 'repo', include: ['tests/**/*.test.ts'], testTimeout: 60_000 } },
     ],
   },

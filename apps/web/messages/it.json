@@ -1,0 +1,47 @@
+{
+  "common": {
+    "appName": "Expense tracker",
+    "loading": "Caricamento…",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "close": "Chiudi",
+    "delete": "Elimina"
+  },
+  "nav": {
+    "calendar": "Calendario",
+    "budget": "Budget",
+    "statistics": "Statistiche",
+    "accounts": "Conti",
+    "main": "Navigazione principale"
+  },
+  "topbar": {
+    "search": "Cerca",
+    "searchPlaceholder": "Cerca transazioni",
+    "menu": "Menu",
+    "settings": "Impostazioni",
+    "admin": "Amministrazione",
+    "logout": "Esci",
+    "theme": "Tema",
+    "themeLight": "Chiaro",
+    "themeDark": "Scuro",
+    "themeSystem": "Sistema"
+  },
+  "transaction": {
+    "add": "Aggiungi transazione"
+  },
+  "login": {
+    "title": "Accedi",
+    "username": "Nome utente",
+    "password": "Password",
+    "submit": "Accedi",
+    "invalid": "Nome utente o password errati"
+  },
+  "money": {
+    "amount": "Importo",
+    "currency": "Valuta"
+  },
+  "errors": {
+    "conflict": "Il dato è stato modificato altrove. Ho caricato la versione più recente, riprova.",
+    "generic": "Qualcosa è andato storto."
+  }
+}

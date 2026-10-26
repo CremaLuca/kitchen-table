@@ -4,14 +4,19 @@ import { eq } from 'drizzle-orm';
 import { loadActor } from '../authz';
 import type { AppDeps } from '../context';
 import { user } from '../db/auth-schema';
-import { toAppError, UnauthorizedError, ForbiddenError } from '../errors';
+import { toAppError, UnauthorizedError } from '../errors';
 import { registerAccountRoutes } from './routes/account';
 import { registerReference } from './routes/reference';
 import { registerReports } from './routes/reports';
 import { registerTransactions } from './routes/transactions';
-import type { AppEnv } from './helpers';
+import { assertSameOrigin, type AppEnv } from './helpers';
 
-const PUBLIC_PATHS = [/^\/api\/v1\/health$/, /^\/api\/v1\/openapi\.json$/, /^\/api\/v1\/invites\//];
+const PUBLIC_PATHS = [
+  /^\/api\/v1\/health$/,
+  /^\/api\/v1\/openapi\.json$/,
+  /^\/api\/v1\/invites\//,
+  /^\/api\/v1\/auth\/login$/,
+];
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function authenticate(deps: AppDeps): MiddlewareHandler<AppEnv> {
@@ -30,14 +35,8 @@ function authenticate(deps: AppDeps): MiddlewareHandler<AppEnv> {
       const session = await deps.auth.api.getSession({ headers: c.req.raw.headers });
       userId = session?.user.id;
       // Cookie-authenticated writes must come from our own origin (CSRF defence in depth).
-      const origin = c.req.header('origin');
-      if (
-        userId &&
-        !SAFE_METHODS.has(c.req.method) &&
-        origin &&
-        origin !== new URL(deps.config.publicUrl).origin
-      ) {
-        throw new ForbiddenError('Cross-origin request rejected');
+      if (userId && !SAFE_METHODS.has(c.req.method)) {
+        assertSameOrigin(c.req.header('origin'), deps.config.publicUrl);
       }
     }
     if (!userId) throw new UnauthorizedError();

@@ -1,5 +1,6 @@
 import { createRoute, type OpenAPIHono, type z } from '@hono/zod-openapi';
 import type { Actor } from '../authz';
+import { ForbiddenError } from '../errors';
 import { ErrorSchema } from './schemas';
 
 export interface AppEnv {
@@ -33,5 +34,12 @@ export const writeErrors = {
 } as const;
 
 export const noContent = { description: 'Deleted' } as const;
+
+/** CSRF defence in depth for cookie-based writes: a present Origin must be our own. */
+export function assertSameOrigin(origin: string | undefined, publicUrl: string): void {
+  if (origin && origin !== new URL(publicUrl).origin) {
+    throw new ForbiddenError('Cross-origin request rejected');
+  }
+}
 
 export const route = createRoute;

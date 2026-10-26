@@ -105,15 +105,12 @@ export default tseslint.config(
     files: ['apps/web/**/*.{ts,tsx}'],
     ignores: ['apps/web/app/api/**/route.ts', 'apps/web/instrumentation.ts'],
     rules: restrict({
-      group: [
-        '@money/server',
-        '@money/server/*',
-        '@money/domain',
-        '@money/domain/*',
-        '**/packages/server/**',
-        '**/packages/domain/**',
-      ],
-      message: 'apps/web reaches the backend only through @money/api-client.',
+      group: ['@money/server', '@money/server/*', '**/packages/server/**'],
+      message: 'apps/web may not import @money/server; use @money/api-client.',
     }),
+  },
+  {
+    files: ['apps/web/**/*.{ts,tsx}'],
+    languageOptions: { globals: { ...globals.browser } },
   },
 );

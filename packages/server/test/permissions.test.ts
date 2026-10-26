@@ -19,6 +19,7 @@ const PUBLIC = new Set([
   'GET /api/v1/health',
   'GET /api/v1/invites/{token}',
   'POST /api/v1/invites/{token}/accept',
+  'POST /api/v1/auth/login',
 ]);
 
 let t: TestApp;
@@ -103,6 +104,28 @@ const crossUser: Record<string, () => Promise<void>> = {
     expect((await alice.get('/api/v1/settings')).body.timezone).toBe('Asia/Tokyo');
   },
   'GET /api/v1/api-keys': async () => noLeak(await bob.get('/api/v1/api-keys')),
+  // An API key is not a cookie session, and nothing changes for alice.
+  'POST /api/v1/auth/logout': async () => {
+    expect((await bob.post('/api/v1/auth/logout')).status).toBe(401);
+    expect((await alice.get('/api/v1/me')).status).toBe(200);
+  },
+  'POST /api/v1/auth/password': async () => {
+    const r = await bob.post('/api/v1/auth/password', {
+      currentPassword: 'password-123',
+      newPassword: 'hijacked-123',
+    });
+    expect(r.status).toBe(401);
+    const login = await t.anonymous.post('/api/v1/auth/login', {
+      username: 'alice',
+      password: 'password-123',
+    });
+    expect(login.status).toBe(200);
+  },
+  'GET /api/v1/suggestions': async () => {
+    for (const kind of ['name', 'tag', 'accountType']) {
+      noLeak(await bob.get(`/api/v1/suggestions?kind=${kind}`));
+    }
+  },
   'POST /api/v1/api-keys': async () => {
     const k = await bob.post('/api/v1/api-keys', { name: 'bobs' });
     expect((await alice.get('/api/v1/api-keys')).body.some((x: any) => x.id === k.body.id)).toBe(
