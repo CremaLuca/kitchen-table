@@ -12,7 +12,7 @@ import {
   weekdayOrder,
 } from '../lib/calendar';
 import { useCalendar, useCurrencies, useTransactions } from '../lib/queries';
-import { formatCompact } from '../lib/money';
+import { formatFixed } from '../lib/money';
 import { usePendingOverlay } from '../lib/pending';
 import type { Amount, Calendar } from '../lib/types';
 import { cn } from '../lib/utils';
@@ -164,7 +164,6 @@ function Totals({ totals }: { totals: Calendar['totals'] }) {
     <table className="w-full text-sm" aria-label={t('totals')}>
       <thead className="text-xs text-muted-foreground">
         <tr>
-          <th className="text-left font-normal">{t('currency')}</th>
           <th className="text-right font-normal">{t('earnings')}</th>
           <th className="text-right font-normal">{t('expenses')}</th>
           <th className="text-right font-normal">{t('net')}</th>
@@ -173,12 +172,6 @@ function Totals({ totals }: { totals: Calendar['totals'] }) {
       <tbody>
         {sorted.map((row) => (
           <tr key={rowKey(row)}>
-            <th className="text-left font-medium">
-              {row.currency}
-              {row.precision !== undefined && (
-                <span className="font-normal text-muted-foreground"> ({row.precision})</span>
-              )}
-            </th>
             <td className="text-right">
               <Money
                 amount={pick(totals.earnings, row)}
@@ -228,7 +221,7 @@ function DayCell({
   const { data: currencies } = useCurrencies();
   const precision = (code: string) => currencies?.find((c) => c.code === code)?.precision ?? 2;
   const line = (a: Amount) =>
-    `${multiCurrency ? `${a.currency} ` : ''}${formatCompact(a.amount, a.precision ?? precision(a.currency), locale)}`;
+    `${multiCurrency ? `${a.currency} ` : ''}${formatFixed(a.amount, a.precision ?? precision(a.currency), locale)}`;
   const abs = (a: Amount): Amount => ({ ...a, amount: a.amount.replace('-', '') });
   // Net is only shown for a currency that has both earnings and expenses that day.
   const net = cell.net.filter(

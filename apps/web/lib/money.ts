@@ -40,10 +40,10 @@ export function isAmountPrefix(text: string, precision: number, allowNegative: b
   return (m[3] ?? '').length <= precision;
 }
 
-/** Short form for tight spaces (calendar cells), e.g. "1.2K". */
-export function formatCompact(minor: bigint | string, precision: number, locale: string): string {
-  const major = Number(formatAmount(BigInt(minor), precision));
-  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(
-    major,
-  );
+/** Locale-grouped amount at full precision, without currency, e.g. "1,500.00". */
+export function formatFixed(minor: bigint | string, precision: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: precision,
+    maximumFractionDigits: precision,
+  }).format(formatAmount(BigInt(minor), precision) as `${number}`);
 }

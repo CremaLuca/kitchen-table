@@ -115,8 +115,7 @@ test('add expense, earning, transfer and conversion', async ({ page }) => {
 
   let dialog = await openAdd(page);
   await field(dialog, 'Amount').fill('25.50');
-  await select(dialog, 'Category').selectOption({ label: 'Food & drinks' });
-  await select(dialog, 'Sub-category').selectOption({ label: 'Groceries' });
+  await select(dialog, 'Category').selectOption({ label: 'Food & drinks › Groceries' });
   await field(dialog, 'Name').fill('Weekly shop');
   await save(dialog);
 

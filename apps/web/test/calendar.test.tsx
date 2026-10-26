@@ -89,10 +89,10 @@ describe('CalendarView', () => {
   it('shows daily sums and the monthly totals per currency', () => {
     show(1);
     const cell = document.querySelector('[data-date="2026-10-05"]')!;
-    expect(cell).toHaveTextContent('+1.5K');
-    expect(cell).toHaveTextContent('-25.5');
+    expect(cell).toHaveTextContent('+1,500.00');
+    expect(cell).toHaveTextContent('-25.50');
     const totals = screen.getByRole('table', { name: 'Monthly totals' });
-    expect(within(totals).getByText('EUR')).toBeInTheDocument();
+    expect(within(totals).queryByText('Currency')).not.toBeInTheDocument();
     expect(totals).toHaveTextContent('1,500.00 EUR');
     expect(totals).toHaveTextContent('1,474.50 EUR');
   });
@@ -100,7 +100,7 @@ describe('CalendarView', () => {
   it('shows the signed net row only on days with earnings and expenses', () => {
     show(1);
     expect(document.querySelector('[data-date="2026-10-05"] [data-net]')).toHaveTextContent(
-      '+1.5K',
+      '+1,474.50',
     );
     expect(document.querySelectorAll('[data-net]')).toHaveLength(1);
   });
