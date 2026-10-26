@@ -8,6 +8,7 @@ import { todayIn } from '../lib/datetime';
 import { presetRange, RANGE_PRESETS, type DateRange, type RangePreset } from '../lib/ranges';
 import {
   useAccounts,
+  useBalances,
   useCategories,
   useCurrencies,
   useSettings,
@@ -46,6 +47,7 @@ export function StatisticsView() {
       timeZone={settings.timezone}
       firstWeekday={settings.firstWeekday}
       initialCurrency={accounts[0]?.defaultCurrency ?? currencies[0]?.code ?? ''}
+      accountCurrencies={accounts.map((a) => a.defaultCurrency)}
       title={t('title')}
     />
   );
@@ -55,16 +57,25 @@ function Loaded({
   timeZone,
   firstWeekday,
   initialCurrency,
+  accountCurrencies,
   title,
 }: {
   timeZone: string;
   firstWeekday: number;
   initialCurrency: string;
+  accountCurrencies: string[];
   title: string;
 }) {
   const t = useTranslations('statistics');
   const today = todayIn(timeZone);
   const [currency, setCurrency] = useState(initialCurrency);
+  const balances = useBalances(today).data;
+  const used = [
+    ...new Set([
+      ...accountCurrencies,
+      ...(balances?.accounts.flatMap((a) => a.balances.map((b) => b.currency)) ?? []),
+    ]),
+  ].sort();
   const [preset, setPreset] = useState<RangePreset | null>('thisMonth');
   const [range, setRange] = useState<DateRange>(() =>
     presetRange('thisMonth', today, firstWeekday),
@@ -80,12 +91,15 @@ function Loaded({
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">{title}</h1>
       <div className="flex flex-wrap items-center gap-2">
-        <CurrencySelect
-          aria-label={t('currency')}
-          value={currency}
-          onChange={setCurrency}
-          className="w-auto"
-        />
+        {used.length > 1 && (
+          <CurrencySelect
+            aria-label={t('currency')}
+            value={currency}
+            onChange={setCurrency}
+            only={used}
+            className="w-auto"
+          />
+        )}
         <Input
           type="date"
           aria-label={t('from')}

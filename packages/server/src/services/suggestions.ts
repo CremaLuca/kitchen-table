@@ -9,15 +9,6 @@ import { getUserSettings } from './settings';
 
 export type SuggestionKind = 'name' | 'tag' | 'accountType';
 
-export const DEFAULT_ACCOUNT_TYPES = [
-  'Cash',
-  'Checking account',
-  'Savings',
-  'Investments',
-  'Benefits',
-  'Lending',
-] as const;
-
 const LIMIT = 20;
 
 const prefix = (q: string) => `${q.replace(/[\\%_]/g, '\\$&')}%`;

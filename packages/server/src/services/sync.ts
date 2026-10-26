@@ -4,7 +4,7 @@ import type { AppDeps } from '../context';
 import { transactions } from '../db/schema';
 import { ConflictError, toAppError, type AppError } from '../errors';
 import { loadAccount } from './accounts';
-import { notifyTransactionCreated } from './notifications';
+import { notifyTransactionChanged, notifyTransactionCreated } from './notifications';
 import type { Scope } from './series';
 import {
   deleteTransaction,
@@ -25,13 +25,7 @@ export interface SyncOperation {
   baseUpdatedAt?: Date | undefined;
 }
 
-export type SyncStatus =
-  | 'created'
-  | 'updated'
-  | 'deleted'
-  | 'superseded'
-  | 'conflict'
-  | 'rejected';
+export type SyncStatus = 'created' | 'updated' | 'deleted' | 'superseded' | 'conflict' | 'rejected';
 
 export interface SyncResult {
   id: string;
@@ -89,8 +83,15 @@ async function applyOperation(deps: AppDeps, actor: Actor, op: SyncOperation): P
     let input = op.input;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        const { dto, created } = await upsertTransaction(deps, actor, op.id, input, op.scope);
+        const { dto, created, previous } = await upsertTransaction(
+          deps,
+          actor,
+          op.id,
+          input,
+          op.scope,
+        );
         if (created) await notifyTransactionCreated(deps, actor, dto);
+        else await notifyTransactionChanged(deps, actor, dto, previous);
         return { id: op.id, status: created ? 'created' : 'updated', dto, error: null };
       } catch (err) {
         if (!(err instanceof ConflictError) || err.code !== 'conflict' || attempt > 0) throw err;

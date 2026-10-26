@@ -423,7 +423,7 @@ export async function upsertTransaction(
   id: string,
   input: TransactionInput,
   scope: Scope = 'this',
-): Promise<{ dto: TransactionDto; created: boolean }> {
+): Promise<{ dto: TransactionDto; created: boolean; previous: TransactionRow | null }> {
   const [peek] = await ctx.db.select().from(transactions).where(eq(transactions.id, id));
   if (peek?.skipped) throw new NotFoundError();
   if (peek) {
@@ -456,7 +456,7 @@ export async function upsertTransaction(
         .values({ id, ...values, ...series, createdAt: now, updatedAt: now });
       await setTags(tx, account, [id], tagNames, now);
     });
-    return { dto: await getTransaction(ctx, actor, id), created: true };
+    return { dto: await getTransaction(ctx, actor, id), created: true, previous: null };
   }
 
   await ctx.db.transaction(async (tx) => {
@@ -494,7 +494,7 @@ export async function upsertTransaction(
     if (updated.length === 0) throw staleWriteError(cur);
     await setTags(tx, account, [id], tagNames, now);
   });
-  return { dto: await getTransaction(ctx, actor, id), created: false };
+  return { dto: await getTransaction(ctx, actor, id), created: false, previous: peek };
 }
 
 /** Deletes a transaction; for a series occurrence `scope` picks skip-one, this-and-future or all. */

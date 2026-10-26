@@ -205,12 +205,12 @@ The application should expose APIs to integrate with custom implementations of t
 * Group invitations
 * Group budget exceeded: when an expense pushes a category over its budget (not sent to the user who added the transaction)
 
-Notifications are not produced by a cron-worker but sent by the server when transactions or invites are inserted.
+Notifications are not produced by a cron-worker but sent by the server when transactions (created or edited) or invites are written; the one exception is the recurring-expense reminder, run by an hourly in-process job.
 
 ### Other
 
-* Web-application is a PWA that can receive notifications, it should work offline and sync when back online, use last-update to resolve conflicts on group transactions. Offline scope: creating and editing transactions; everything else is read-only offline.
-* Per-user settings include timezone and first day of the week
+* Web-application is a PWA that can receive notifications, it should work offline and sync when back online, use last-update to resolve conflicts on group transactions. Offline scope: creating, editing and deleting transactions; everything else is read-only offline.
+* Per-user settings include timezone and first day of the week (the UI offers Monday, Saturday or Sunday)
 * User can customize earning color (default green), expense color (default red)
 * Administrator can customize all default settings for new users: default settings are copied when a new user is created so that they don’t change.
 * Only one-level hierarchy of sub-categories

@@ -178,6 +178,95 @@ describe('group budget', () => {
   });
 });
 
+describe('group budget edits', () => {
+  it('notifies when an edit crosses a limit, not when it stays over', async () => {
+    const trip = (await alice.post('/api/v1/groups', { name: 'Trip' })).body.id;
+    await alice.post(`/api/v1/groups/${trip}/members`, { userId: bob.userId, role: 'editor' });
+    const account = randomUUID();
+    await alice.put(`/api/v1/accounts/${account}`, {
+      ownerType: 'group',
+      ownerId: trip,
+      name: 'Trip cash',
+      type: 'Cash',
+      defaultCurrency: 'EUR',
+    });
+    await alice.put(`/api/v1/budget?ownerType=group&ownerId=${trip}`, {
+      periodicity: 'monthly',
+      items: [{ categoryId: null, currency: 'EUR', amount: '10000' }],
+    });
+    const budgetPushes = () =>
+      pushed.filter((p) => p.payload.title === 'Budget exceeded in "Trip"');
+
+    pushed.length = 0;
+    const id = randomUUID();
+    const body = {
+      type: 'expense',
+      accountId: account,
+      currency: 'EUR',
+      amount: '6000',
+      occurredAt: '2026-10-20T10:00:00Z',
+    };
+    const first = await bob.put(`/api/v1/transactions/${id}`, body);
+    expect(budgetPushes()).toHaveLength(0);
+
+    const second = await bob.put(`/api/v1/transactions/${id}`, {
+      ...body,
+      amount: '15000',
+      updatedAt: first.body.updatedAt,
+    });
+    expect(budgetPushes().map((p) => p.endpoint)).toEqual(['https://push.example/alice']);
+
+    await bob.put(`/api/v1/transactions/${id}`, {
+      ...body,
+      amount: '16000',
+      updatedAt: second.body.updatedAt,
+    });
+    expect(budgetPushes()).toHaveLength(1);
+  });
+});
+
+describe('transfers', () => {
+  it('notify the viewers of the destination account', async () => {
+    pushed.length = 0;
+    const r = await alice.put(`/api/v1/transactions/${randomUUID()}`, {
+      type: 'transfer',
+      accountId: personal,
+      destinationAccountId: groupAccount,
+      currency: 'EUR',
+      amount: '500',
+      occurredAt: '2026-10-20T10:00:00Z',
+    });
+    expect(r.status).toBe(200);
+    expect(pushed.map((p) => p.endpoint)).toEqual(['https://push.example/bob']);
+  });
+
+  it('lock the currency of the destination owner', async () => {
+    const owner = { ownerType: 'group', ownerId: group };
+    for (const o of [{}, owner]) {
+      await alice.put('/api/v1/currencies/PTS', { name: 'Points', precision: 2, ...o });
+    }
+    const r = await alice.put(`/api/v1/transactions/${randomUUID()}`, {
+      type: 'transfer',
+      accountId: personal,
+      destinationAccountId: groupAccount,
+      currency: 'PTS',
+      amount: '500',
+      occurredAt: '2026-10-20T10:00:00Z',
+    });
+    expect(r.status).toBe(200);
+    const current = (
+      await alice.get(`/api/v1/currencies?ownerType=group&ownerId=${group}`)
+    ).body.find((c: any) => c.code === 'PTS');
+    const locked = await alice.put('/api/v1/currencies/PTS', {
+      name: 'Points',
+      precision: 0,
+      updatedAt: current.updatedAt,
+      ...owner,
+    });
+    expect(locked.status).toBe(409);
+  });
+});
+
 describe('group invites', () => {
   it('shows an email-bound invite to an existing user', async () => {
     const carol = await t.admin.post('/api/v1/admin/users', {

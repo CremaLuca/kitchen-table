@@ -26,6 +26,7 @@ export function CurrencySelect({
   id,
   className,
   owner,
+  only,
   'aria-label': ariaLabel,
 }: {
   value: string;
@@ -34,12 +35,15 @@ export function CurrencySelect({
   className?: string;
   /** Only this owner's currencies; without it each code is listed once. */
   owner?: OwnerRef | undefined;
+  /** Restrict the list to these codes. */
+  only?: readonly string[] | undefined;
   /** Needed only outside a labelled `Field`. */
   'aria-label'?: string;
 }) {
   const { data } = useCurrencies();
   const seen = new Set<string>();
   const list = (data ?? []).filter((c) => {
+    if (only && !only.includes(c.code)) return false;
     if (owner ? !sameOwner(c, owner) : seen.has(c.code)) return false;
     seen.add(c.code);
     return true;

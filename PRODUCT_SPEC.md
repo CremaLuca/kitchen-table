@@ -35,7 +35,7 @@ Out of scope for v1 (decided):
 - Balance adjustments (including initial balances) are excluded from budgets, statistics and earnings/expenses sums
 - Categories are per owner (user or group), seeded from translated instance defaults
 - A category with transactions cannot be deleted
-- Days are bucketed in the user's timezone; first day of week is a user setting
+- Days are bucketed in the user's timezone; the first day of the week is a user setting (the UI offers Monday, Saturday or Sunday)
 - Recurring transactions are generated lazily, with optional end date; edits target one, this-and-future, or all; projected balances go as far as the user's date picker (at most 10 years); reads without an end date generate up to one year ahead
 - Balance adjustments cannot repeat; a skipped occurrence is a tombstone and stays skipped; detached occurrences survive bulk edits and deletes
 - A group has a single administrator (its creator, no transfer) who cannot leave, only delete the group; invites carry a viewer/editor role
@@ -51,14 +51,15 @@ Out of scope for v1 (decided):
 - Deleting an account deletes its transactions permanently; backups are the user's job
 - Budgets are monthly or yearly, always starting on the 1st, no rollover
 - Budget bar: green below budget, orange from budget to budget x 1.3333, red above
-- Notification when an expense pushes a category over budget (not to the author)
+- Notification when an expense (created or edited) pushes a category over budget (not to the author); transfers notify the viewers of both accounts
+- Notifications are sent by the server on writes; the only scheduled work is an hourly in-process job for recurring-transaction reminders (single app instance assumed)
 - Invite links without email are not bound to anyone
 - API uses per-user tokens, no rate limiting
-- Offline: create/edit transactions only; conflicts on group data resolved by last update
+- Offline: create, edit and delete transactions only; conflicts on group data resolved by last update
 - PWA features (install, offline, push) require HTTPS, provided by the user's reverse proxy
 - Transfer fees count as expenses (calendar sums, the all-categories budget, statistics under "Fees"); the system Fees category cannot be assigned by hand and is not part of any per-category budget
 - Transfers are deleted with either of their accounts; the other account's balance changes accordingly
-- Currencies are per owner (seeded from an ISO list); a currency's precision is locked once an account or transaction uses it, and a used currency cannot be deleted
+- Currencies are per owner (seeded from an ISO list); a currency's precision is locked once an account or transaction (as source or destination) uses it, and a used currency cannot be deleted
 - A sub-category budget needs a budget for its parent category in the same currency and cannot exceed it
 - Categories keep their kind (expense or earning); a category with transactions or sub-categories cannot be deleted; only one level of sub-categories
 - Hidden accounts are excluded from calendar sums, budgets, statistics and search; they are included in the transaction list, export, balances and net worth
@@ -96,7 +97,7 @@ Out of scope for v1 (decided):
 | 2026-10-26 | Sub-category budgets require a parent budget in the same currency | Allow orphan sub-category budgets | The "<= parent" rule needs a parent to compare against |
 | 2026-10-26 | Hidden accounts stay visible in the transaction list and export, hidden from sums, budgets, statistics, search | Hide everywhere except net worth | Hiding is about reporting; the data stays reachable and exportable |
 | 2026-10-26 | Admin has no access to other users' data | Admin sees everything | Privacy in households; admin only manages users and defaults |
-| 2026-10-26 | No public sign-up; invites expire (72 h default), are one-time, optionally bound to an email; admin can also create users directly | Open registration | Self-hosted, at most 5 users |
+| 2026-10-26 | No public sign-up; invites expire (24 h default; 1, 8, 24 or 48 h in the UI), are one-time, optionally bound to an email; admin can also create users directly | Open registration | Self-hosted, at most 5 users |
 | 2026-10-26 | Adjustments accept a signed difference or a target balance | Difference only | Reconciliation is naturally expressed as "balance should be X" |
 | 2026-10-26 | Optimistic concurrency on `updatedAt` for every PUT; identical retries succeed | Last write wins | Safe retries and lost-update protection for third-party clients |
 | 2026-10-26 | CSV export in major units; text cells starting with `= + - @` are prefixed with `'` | Raw minor units; unescaped cells | Readable in spreadsheets and safe against formula injection |
@@ -104,7 +105,7 @@ Out of scope for v1 (decided):
 | 2026-10-26 | Theme (light/dark) is per device; language and earning/expense colors are per user | All per user | A phone and a desktop can differ in lighting; colors and language follow the person |
 | 2026-10-26 | Login, logout and password change are `/api/v1/auth/*` wrapper endpoints | UI calls Better Auth routes directly | The generated client covers everything the UI needs; same-origin check and cookie handling in one place |
 | 2026-10-26 | Web UI is client-rendered (TanStack Query, session cookie); route guard is client-side via `/me` | Server components, Next proxy redirect | The REST API stays the only data path; no data fetching on the Next server |
-| 2026-10-26 | PWA is manifest and icons only, no service worker | Service worker now | Offline and push are later and need HTTPS |
+| 2026-10-26 | PWA has a manifest, icons and a service worker (app shell, read cache, offline queue); push and install need HTTPS | Manifest only | Offline and push were built after the first UI pass |
 | 2026-10-26 | Browser end-to-end tests (`pnpm e2e`) run against the PGlite socket server and are outside `pnpm check` | Part of `pnpm check`; Testcontainers | Needs a browser and a production build; keeps the pre-push hook fast |
 
 ## Working Notes (lessons from building the UI)

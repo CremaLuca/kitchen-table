@@ -133,6 +133,9 @@ function Loaded({ timeZone }: { timeZone: string }) {
   );
 }
 
+// Same red as an over-budget bar.
+const negative = (amount: string) => (amount.startsWith('-') ? 'text-red-500' : undefined);
+
 function BalanceLine({
   b,
 }: {
@@ -143,11 +146,21 @@ function BalanceLine({
     <div className="flex items-baseline justify-between gap-2 text-sm">
       <span>
         <span className="text-xs text-muted-foreground">{t('current')} </span>
-        <Money amount={b.current} currency={b.currency} precision={b.precision} />
+        <Money
+          amount={b.current}
+          currency={b.currency}
+          precision={b.precision}
+          className={negative(b.current)}
+        />
       </span>
       <span>
         <span className="text-xs text-muted-foreground">{t('projected')} </span>
-        <Money amount={b.projected} currency={b.currency} precision={b.precision} />
+        <Money
+          amount={b.projected}
+          currency={b.currency}
+          precision={b.precision}
+          className={negative(b.projected)}
+        />
       </span>
     </div>
   );

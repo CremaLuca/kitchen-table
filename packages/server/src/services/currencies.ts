@@ -12,11 +12,7 @@ export type CurrencyRow = typeof currencies.$inferSelect;
 export const CUSTOM_CODE_RE = /^[A-Z][A-Z0-9_]{1,9}$/;
 
 export async function listCurrencies(ctx: ServiceContext, actor: Actor): Promise<CurrencyRow[]> {
-  return ctx.db
-    .select()
-    .from(currencies)
-    .where(readableCurrencies(actor))
-    .orderBy(currencies.code);
+  return ctx.db.select().from(currencies).where(readableCurrencies(actor)).orderBy(currencies.code);
 }
 
 export async function precisionsFor(db: Db, owner: OwnerRef): Promise<Map<string, number>> {
@@ -37,7 +33,10 @@ async function isInUse(db: Db, owner: OwnerRef, code: string): Promise<boolean> 
     .from(transactions)
     .where(
       and(
-        inArray(transactions.accountId, ownedAccounts),
+        or(
+          inArray(transactions.accountId, ownedAccounts),
+          inArray(transactions.destinationAccountId, ownedAccounts),
+        ),
         or(eq(transactions.currency, code), eq(transactions.destinationCurrency, code)),
       ),
     )

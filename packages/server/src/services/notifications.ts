@@ -229,7 +229,15 @@ export async function notifyTransactionCreated(
       .from(user)
       .where(eq(user.id, actor.userId));
     const precisions = await precisionsFor(deps.db, account);
-    const others = (await viewersOf(deps.db, account, true)).filter((id) => id !== actor.userId);
+    const viewers = await viewersOf(deps.db, account, true);
+    if (row.destinationAccountId) {
+      const [destination] = await deps.db
+        .select()
+        .from(accounts)
+        .where(eq(accounts.id, row.destinationAccountId));
+      if (destination) viewers.push(...(await viewersOf(deps.db, destination, true)));
+    }
+    const others = viewers.filter((id) => id !== actor.userId);
     await notifyUsers(deps, others, 'shared_transaction', {
       author: author?.name ?? '',
       account: account.name,
@@ -238,8 +246,25 @@ export async function notifyTransactionCreated(
       name: row.name ?? '',
     });
     if (account.ownerType === 'group' && row.type === 'expense') {
-      await notifyBudgetExceeded(deps, actor, account, dto, precisions);
+      await notifyBudgetExceeded(deps, actor, account, row, null, precisions);
     }
+  });
+}
+
+/** After an edit: group members hear about a budget line the change pushed over its limit. */
+export async function notifyTransactionChanged(
+  deps: Deps,
+  actor: Actor,
+  dto: TransactionDto,
+  previous: TransactionDto['row'] | null,
+): Promise<void> {
+  await safely(deps, 'budget', async () => {
+    const { row } = dto;
+    if (row.type !== 'expense') return;
+    const [account] = await deps.db.select().from(accounts).where(eq(accounts.id, row.accountId));
+    if (account?.ownerType !== 'group') return;
+    const precisions = await precisionsFor(deps.db, account);
+    await notifyBudgetExceeded(deps, actor, account, row, previous, precisions);
   });
 }
 
@@ -248,10 +273,10 @@ async function notifyBudgetExceeded(
   deps: Deps,
   actor: Actor,
   account: AccountRow,
-  dto: TransactionDto,
+  row: TransactionDto['row'],
+  previous: TransactionDto['row'] | null,
   precisions: Map<string, number>,
 ): Promise<void> {
-  const { row } = dto;
   const owner = { ownerType: 'group', ownerId: account.ownerId } as const;
   const { timezone } = await getUserSettings(deps.db, actor.userId);
   let status;
@@ -261,23 +286,24 @@ async function notifyBudgetExceeded(
     if (err instanceof NotFoundError) return;
     throw err;
   }
-  // Only an expense inside the running period counts towards the bars.
-  const day = localDateOf(row.occurredAt, timezone);
-  if (day < status.periodStart || day > status.today) return;
-
   const cats = await deps.db
     .select({ id: categories.id, name: categories.name, parentId: categories.parentId })
     .from(categories)
     .where(and(eq(categories.ownerType, 'group'), eq(categories.ownerId, account.ownerId)));
-  const own = cats.find((c) => c.id === row.categoryId);
-  const lines = new Set([null, row.categoryId, own?.parentId ?? null]);
-  const crossed = status.rows.filter(
-    (r) =>
-      r.currency === row.currency &&
-      lines.has(r.categoryId) &&
-      r.spent > r.budget &&
-      r.spent - row.amount <= r.budget,
-  );
+  // What a version of the transaction adds to a budget line: only expenses inside the running period count.
+  const contribution = (tx: TransactionDto['row'] | null, line: (typeof status.rows)[number]) => {
+    if (!tx || tx.type !== 'expense' || tx.accountId !== account.id) return 0n;
+    const day = localDateOf(tx.occurredAt, timezone);
+    if (day < status.periodStart || day > status.today) return 0n;
+    const parentId = cats.find((c) => c.id === tx.categoryId)?.parentId ?? null;
+    const onLine =
+      tx.currency === line.currency && [null, tx.categoryId, parentId].includes(line.categoryId);
+    return onLine ? tx.amount : 0n;
+  };
+  const crossed = status.rows.filter((r) => {
+    const before = r.spent - contribution(row, r) + contribution(previous, r);
+    return r.spent > r.budget && before <= r.budget;
+  });
   if (crossed.length === 0) return;
 
   const [group] = await deps.db

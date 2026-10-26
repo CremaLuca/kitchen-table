@@ -2,7 +2,7 @@ import { parseMinorUnits } from '@kitchen-table/domain';
 import { narrowActor, parseOwnerFilter } from '../../authz';
 import type { AppDeps } from '../../context';
 import { exportCsv } from '../../services/export';
-import { notifyTransactionCreated } from '../../services/notifications';
+import { notifyTransactionChanged, notifyTransactionCreated } from '../../services/notifications';
 import { searchTransactions } from '../../services/search';
 import {
   deleteTransaction,
@@ -178,7 +178,7 @@ export function registerTransactions(app: App, deps: AppDeps): void {
       responses: { 200: json(TransactionSchema, 'The transaction'), ...writeErrors },
     }),
     async (c) => {
-      const { dto, created } = await upsertTransaction(
+      const { dto, created, previous } = await upsertTransaction(
         deps,
         c.get('actor'),
         c.req.valid('param').id,
@@ -186,6 +186,7 @@ export function registerTransactions(app: App, deps: AppDeps): void {
         c.req.valid('query').scope,
       );
       if (created) await notifyTransactionCreated(deps, c.get('actor'), dto);
+      else await notifyTransactionChanged(deps, c.get('actor'), dto, previous);
       return c.json(serializeTransaction(dto), 200);
     },
   );
