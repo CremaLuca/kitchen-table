@@ -65,7 +65,8 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const visible = accounts.filter(
     (a) => (!a.hidden && a.capabilities.write) || a.id === transaction?.accountId,
   );
-  const firstAccount = visible.find((a) => a.id === defaults?.accountId) ?? visible[0];
+  // No default: the user picks the account, so a wrong one is never saved by habit.
+  const firstAccount = visible.find((a) => a.id === defaults?.accountId);
 
   const [type, setType] = useState<TransactionType>(
     transaction?.type ?? defaults?.type ?? 'expense',
@@ -335,6 +336,7 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
 
       <Field label={t('account')}>
         <Select value={accountId} onChange={(e) => changeAccount(e.target.value)}>
+          <option value="" />
           {visible.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}

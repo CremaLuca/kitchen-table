@@ -53,7 +53,9 @@ async function addAccount(page: Page, name: string, initial?: string) {
 
 async function openAdd(page: Page) {
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
-  return sheet(page, 'Add transaction');
+  const dialog = sheet(page, 'Add transaction');
+  await select(dialog, 'Account').selectOption({ label: 'Main' });
+  return dialog;
 }
 
 async function save(dialog: ReturnType<typeof sheet>) {

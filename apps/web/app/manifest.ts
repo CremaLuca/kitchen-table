@@ -7,6 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Kitchen table',
     short_name: 'Kitchen table',
+    id: '/',
+    scope: '/',
     start_url: '/',
     display: 'standalone',
     background_color: '#ffffff',

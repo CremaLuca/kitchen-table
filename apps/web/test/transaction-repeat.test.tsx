@@ -48,6 +48,7 @@ describe('repeat controls', () => {
     const user = userEvent.setup();
     renderApp(<TransactionForm onDone={() => undefined} />);
     expect(screen.queryByLabelText(/^Every N/)).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Account'), 'Main');
     await user.type(screen.getByLabelText('Amount'), '5');
     await user.click(screen.getByRole('button', { name: /^Repeat/ }));
     await user.selectOptions(screen.getByLabelText(/^Repeat/), 'Every week');
@@ -62,6 +63,7 @@ describe('repeat controls', () => {
   it('sends the rule when creating a repeating transaction', async () => {
     const user = userEvent.setup();
     renderApp(<TransactionForm onDone={() => undefined} />);
+    await user.selectOptions(screen.getByLabelText('Account'), 'Main');
     await user.type(screen.getByLabelText('Amount'), '5');
     await user.click(screen.getByRole('button', { name: /^Repeat/ }));
     await user.selectOptions(screen.getByLabelText(/^Repeat/), 'Every month');

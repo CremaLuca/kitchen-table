@@ -38,7 +38,14 @@ describe('TransactionForm conversion', () => {
     await user.type(screen.getByLabelText('Amount'), '10');
     expect(save).toBeDisabled();
     await user.type(screen.getByLabelText('Destination amount'), '11');
+    expect(save).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Account'), 'Main');
     expect(save).toBeEnabled();
+  });
+
+  it('starts with no account chosen', () => {
+    show();
+    expect(screen.getByLabelText('Account')).toHaveValue('');
   });
 
   it('starts as an expense and requires a destination account for transfers', async () => {
@@ -46,6 +53,7 @@ describe('TransactionForm conversion', () => {
     show();
     expect(screen.getByRole('tab', { name: 'Expense' })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('tab', { name: 'Transfer' }));
+    await user.selectOptions(screen.getByLabelText('Account'), 'Main');
     await user.type(screen.getByLabelText('Amount'), '5');
     const save = screen.getByRole('button', { name: 'Save' });
     expect(save).toBeDisabled();

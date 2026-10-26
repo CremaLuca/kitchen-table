@@ -83,7 +83,7 @@ describe('transaction form with groups', () => {
   it('lists only accounts you can write to', () => {
     renderApp(<TransactionForm onDone={() => undefined} />, seedGroups);
     const options = within(screen.getByLabelText('Account')).getAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['Main', 'Flat cash']);
+    expect(options.map((o) => o.textContent)).toEqual(['', 'Main', 'Flat cash']);
   });
 
   it("offers only the chosen account owner's categories and currencies", async () => {
@@ -93,6 +93,7 @@ describe('transaction form with groups', () => {
       within(screen.getByLabelText('Category'))
         .getAllByRole('option')
         .map((o) => o.textContent);
+    await user.selectOptions(screen.getByLabelText('Account'), 'Main');
     expect(names()).toEqual(['None', 'Mine']);
     expect(screen.queryByRole('option', { name: /GRP/ })).not.toBeInTheDocument();
 
