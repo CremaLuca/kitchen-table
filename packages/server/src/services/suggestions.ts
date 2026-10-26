@@ -1,8 +1,11 @@
-import { and, desc, ilike, inArray, isNotNull, sql } from 'drizzle-orm';
+import { localDateOf } from '@kitchen-table/domain';
+import { and, desc, eq, ilike, inArray, isNotNull, sql } from 'drizzle-orm';
 import { ownerPredicate, type Actor } from '../authz';
 import type { ServiceContext } from '../context';
 import { tags, transactions } from '../db/schema';
 import { listAccounts } from './accounts';
+import { ensureMaterialized } from './recurrence';
+import { getUserSettings } from './settings';
 
 export type SuggestionKind = 'name' | 'tag' | 'accountType';
 
@@ -31,12 +34,15 @@ export async function suggest(
     case 'name': {
       const ids = (await listAccounts(ctx, actor)).map((a) => a.id);
       if (ids.length === 0) return [];
+      const { timezone } = await getUserSettings(ctx.db, actor.userId);
+      await ensureMaterialized(ctx, ids, timezone, localDateOf(ctx.now(), timezone));
       const rows = await ctx.db
         .select({ value: transactions.name })
         .from(transactions)
         .where(
           and(
             inArray(transactions.accountId, ids),
+            eq(transactions.skipped, false),
             isNotNull(transactions.name),
             needle ? ilike(transactions.name, prefix(needle)) : undefined,
           ),

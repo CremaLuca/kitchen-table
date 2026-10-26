@@ -197,17 +197,55 @@ export const tags = pgTable(
   (t) => [unique('tags_owner_name').on(t.ownerType, t.ownerId, t.name)],
 );
 
-export const repetitions = pgTable('repetitions', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  ...owner(),
-  frequency: text('frequency').notNull(),
-  interval: integer('interval').notNull().default(1),
-  startDate: date('start_date', { mode: 'string' }).notNull(),
-  endDate: date('end_date', { mode: 'string' }),
-  template: jsonb('template').notNull(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly'] as const;
+
+/** Transaction values copied into every occurrence. Amounts are minor-unit strings. */
+export interface RepetitionTemplate {
+  type: 'expense' | 'earning' | 'transfer' | 'conversion';
+  currency: string;
+  amount: string;
+  name: string | null;
+  notes: string | null;
+  tags: string[];
+  fee: string | null;
+  destinationCurrency: string | null;
+  destinationAmount: string | null;
+  categoryId: string | null;
+}
+
+export const repetitions = pgTable(
+  'repetitions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ...owner(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    destinationAccountId: uuid('destination_account_id').references(() => accounts.id, {
+      onDelete: 'cascade',
+    }),
+    frequency: text('frequency').$type<(typeof FREQUENCIES)[number]>().notNull(),
+    interval: integer('interval').notNull().default(1),
+    startDate: date('start_date', { mode: 'string' }).notNull(),
+    endDate: date('end_date', { mode: 'string' }),
+    /** Zone and local time of day used to place occurrences. */
+    timeZone: text('time_zone').notNull().default('UTC'),
+    localTime: text('local_time').notNull().default('00:00:00'),
+    /** Occurrences up to this day exist; null = none generated yet. */
+    materializedThrough: date('materialized_through', { mode: 'string' }),
+    template: jsonb('template').$type<RepetitionTemplate>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('repetitions_owner_idx').on(t.ownerType, t.ownerId),
+    index('repetitions_account_idx').on(t.accountId),
+    check('repetitions_owner_type', sql`${t.ownerType} in ('user','group')`),
+    check('repetitions_frequency', sql`${t.frequency} in ('daily','weekly','monthly','yearly')`),
+    check('repetitions_interval', sql`${t.interval} >= 1`),
+    check('repetitions_end_date', sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
+  ],
+);
 
 export const TRANSACTION_TYPE_VALUES = [
   'expense',
@@ -240,6 +278,10 @@ export const transactions = pgTable(
     categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'restrict' }),
     repetitionId: uuid('repetition_id').references(() => repetitions.id, { onDelete: 'set null' }),
     occurrenceDate: date('occurrence_date', { mode: 'string' }),
+    /** Edited on its own: bulk series edits and deletes leave it alone. */
+    detached: boolean('detached').notNull().default(false),
+    /** Tombstone of a skipped occurrence; hidden from every read. */
+    skipped: boolean('skipped').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

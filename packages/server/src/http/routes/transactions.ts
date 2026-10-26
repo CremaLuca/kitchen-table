@@ -14,6 +14,7 @@ import { serializeTransaction } from '../serialize';
 import {
   LocalDateText,
   Page,
+  ScopeSchema,
   TransactionInputSchema,
   TransactionPageSchema,
   TransactionSchema,
@@ -32,6 +33,7 @@ function toInput(body: z.infer<typeof TransactionInputSchema>): TransactionInput
     name: body.name,
     notes: body.notes,
     tags: body.tags,
+    repeat: body.repeat,
     updatedAt: body.updatedAt,
   };
   switch (body.type) {
@@ -134,9 +136,10 @@ export function registerTransactions(app: App, deps: AppDeps): void {
       security,
       summary: 'Create or update a transaction by client-generated id',
       description:
-        'Idempotent: repeating an identical request succeeds. Changing an existing transaction requires the updatedAt you last read, otherwise 409.',
+        'Idempotent: repeating an identical request succeeds. Changing an existing transaction requires the updatedAt you last read, otherwise 409. For a repeating transaction `scope` (default this) selects the occurrences changed.',
       request: {
         params: z.object({ id: Uuid }),
+        query: z.object({ scope: ScopeSchema.optional() }),
         body: {
           required: true,
           content: { 'application/json': { schema: TransactionInputSchema } },
@@ -150,6 +153,7 @@ export function registerTransactions(app: App, deps: AppDeps): void {
         c.get('actor'),
         c.req.valid('param').id,
         toInput(c.req.valid('json')),
+        c.req.valid('query').scope,
       );
       return c.json(serializeTransaction(dto), 200);
     },
@@ -161,11 +165,22 @@ export function registerTransactions(app: App, deps: AppDeps): void {
       path: '/api/v1/transactions/{id}',
       tags: ['Transactions'],
       security,
-      request: { params: z.object({ id: Uuid }) },
+      summary: 'Delete a transaction',
+      description:
+        'For a repeating transaction `scope` (default this) deletes: this = skip the occurrence, future = it and later ones, all = the series. Detached occurrences survive future/all.',
+      request: {
+        params: z.object({ id: Uuid }),
+        query: z.object({ scope: ScopeSchema.optional() }),
+      },
       responses: { 204: noContent, ...lookupErrors },
     }),
     async (c) => {
-      await deleteTransaction(deps, c.get('actor'), c.req.valid('param').id);
+      await deleteTransaction(
+        deps,
+        c.get('actor'),
+        c.req.valid('param').id,
+        c.req.valid('query').scope,
+      );
       return c.body(null, 204);
     },
   );

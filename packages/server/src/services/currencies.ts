@@ -3,7 +3,7 @@ import { assertCan, ownerPredicate, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite, sameValues } from '../concurrency';
 import type { ServiceContext } from '../context';
 import type { Db } from '../db';
-import { accounts, currencies, transactions } from '../db/schema';
+import { accounts, currencies, repetitions, transactions } from '../db/schema';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
 
 export type CurrencyRow = typeof currencies.$inferSelect;
@@ -42,6 +42,18 @@ async function isInUse(db: Db, owner: OwnerRef, code: string): Promise<boolean> 
     )
     .limit(1);
   if (used.length > 0) return true;
+  const inSeries = await db
+    .select({ one: sql`1` })
+    .from(repetitions)
+    .where(
+      and(
+        eq(repetitions.ownerType, owner.ownerType),
+        eq(repetitions.ownerId, owner.ownerId),
+        sql`(${repetitions.template}->>'currency' = ${code} or ${repetitions.template}->>'destinationCurrency' = ${code})`,
+      ),
+    )
+    .limit(1);
+  if (inSeries.length > 0) return true;
   const asDefault = await db
     .select({ one: sql`1` })
     .from(accounts)

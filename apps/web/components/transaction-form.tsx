@@ -9,17 +9,25 @@ import { syncConversion, type ConversionField, type ConversionState } from '../l
 import { fromZonedInput, inputForDay, todayIn, toZonedInput } from '../lib/datetime';
 import { useErrorText } from '../lib/hooks';
 import { useAccounts, useCurrencies, useInvalidateData, useSettings } from '../lib/queries';
-import type { Transaction, TransactionInput, TransactionType } from '../lib/types';
+import type {
+  Frequency,
+  Scope,
+  Transaction,
+  TransactionInput,
+  TransactionType,
+} from '../lib/types';
 import { cn } from '../lib/utils';
 import { AmountInput } from './amount-input';
 import { AutocompleteInput, TagInput } from './autocomplete-input';
 import { CategoryPicker } from './category-picker';
 import { CurrencySelect, useCurrencyPrecision } from './money';
+import { ScopeChoice } from './series-scope';
 import { Button } from './ui/button';
 import { ErrorText, Field, Textarea } from './ui/field';
 import { Input, Select } from './ui/input';
 
 const TYPES = ['expense', 'earning', 'transfer', 'conversion'] as const;
+const FREQUENCIES: Frequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
 
 export interface FormDefaults {
   date?: LocalDate;
@@ -83,6 +91,13 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const [adjustMode, setAdjustMode] = useState<'difference' | 'target'>('difference');
   const [target, setTarget] = useState<bigint | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const inSeries = Boolean(transaction?.repetitionId);
+  const [repeatFrequency, setRepeatFrequency] = useState<Frequency | ''>(
+    transaction?.repeat?.frequency ?? '',
+  );
+  const [repeatEvery, setRepeatEvery] = useState(String(transaction?.repeat?.interval ?? 1));
+  const [repeatUntil, setRepeatUntil] = useState(transaction?.repeat?.endDate ?? '');
+  const [askScope, setAskScope] = useState<'save' | 'delete' | null>(null);
 
   const precision = precisionOf(currency);
   const destPrecision = precisionOf(destinationCurrency);
@@ -118,6 +133,10 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
 
   const valid = (() => {
     if (!accountId || !currency || !when) return false;
+    if (repeatFrequency && type !== 'adjustment') {
+      if (!/^[1-9]\d{0,3}$/.test(repeatEvery)) return false;
+      if (repeatUntil && repeatUntil < when.slice(0, 10)) return false;
+    }
     switch (type) {
       case 'expense':
       case 'earning':
@@ -153,7 +172,7 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
     return fromZonedInput(when, timeZone).toISOString();
   };
 
-  const buildInput = (): TransactionInput => {
+  const buildInput = (scope?: Scope): TransactionInput => {
     const base = {
       accountId,
       occurredAt: occurredAt(),
@@ -162,6 +181,16 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
       notes: notes.trim() || null,
       tags,
       ...(transaction ? { updatedAt: transaction.updatedAt } : {}),
+      // A rule edit only makes sense for the whole series or from here on.
+      ...(repeatFrequency && type !== 'adjustment' && scope !== 'this'
+        ? {
+            repeat: {
+              frequency: repeatFrequency,
+              interval: Number(repeatEvery),
+              endDate: repeatUntil || null,
+            },
+          }
+        : {}),
     };
     switch (type) {
       case 'expense':
@@ -191,9 +220,12 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   };
 
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (scope?: Scope) =>
       unwrap(
-        api.PUT('/api/v1/transactions/{id}', { params: { path: { id } }, body: buildInput() }),
+        api.PUT('/api/v1/transactions/{id}', {
+          params: { path: { id }, query: scope ? { scope } : {} },
+          body: buildInput(scope),
+        }),
       ),
     onSuccess: async () => {
       await invalidate();
@@ -202,7 +234,12 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   });
 
   const remove = useMutation({
-    mutationFn: () => unwrap(api.DELETE('/api/v1/transactions/{id}', { params: { path: { id } } })),
+    mutationFn: (scope?: Scope) =>
+      unwrap(
+        api.DELETE('/api/v1/transactions/{id}', {
+          params: { path: { id }, query: scope ? { scope } : {} },
+        }),
+      ),
     onSuccess: async () => {
       await invalidate();
       onDone();
@@ -211,7 +248,9 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (valid) save.mutate();
+    if (!valid) return;
+    if (inSeries) setAskScope('save');
+    else save.mutate(undefined);
   };
 
   const isAdjustment = type === 'adjustment';
@@ -345,6 +384,43 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
           onChange={(e) => setWhen(e.target.value)}
         />
       </Field>
+      {!isAdjustment && (
+        <>
+          <Field label={t('repeat.label')}>
+            <Select
+              value={repeatFrequency}
+              onChange={(e) => setRepeatFrequency(e.target.value as Frequency | '')}
+            >
+              {!inSeries && <option value="">{t('repeat.none')}</option>}
+              {FREQUENCIES.map((f) => (
+                <option key={f} value={f}>
+                  {t(`repeat.${f}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {repeatFrequency && (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t('repeat.every')}>
+                <Input
+                  inputMode="numeric"
+                  value={repeatEvery}
+                  onChange={(e) => {
+                    if (/^\d{0,4}$/.test(e.target.value)) setRepeatEvery(e.target.value);
+                  }}
+                />
+              </Field>
+              <Field label={t('repeat.until')}>
+                <Input
+                  type="date"
+                  value={repeatUntil}
+                  onChange={(e) => setRepeatUntil(e.target.value)}
+                />
+              </Field>
+            </div>
+          )}
+        </>
+      )}
       <Field label={t('name')}>
         <AutocompleteInput kind="name" value={name} onChange={setName} maxLength={200} />
       </Field>
@@ -357,21 +433,38 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
 
       <ErrorText message={errorText(save.error ?? remove.error)} />
 
-      <div className="flex gap-2">
-        {transaction &&
-          (confirmDelete ? (
-            <Button variant="outline" onClick={() => remove.mutate()} disabled={remove.isPending}>
-              {t('deleteConfirm')}
-            </Button>
-          ) : (
-            <Button variant="outline" onClick={() => setConfirmDelete(true)}>
-              {tc('delete')}
-            </Button>
-          ))}
-        <Button type="submit" className="ml-auto" disabled={!valid || save.isPending}>
-          {tc('save')}
-        </Button>
-      </div>
+      {askScope ? (
+        <ScopeChoice
+          mode={askScope}
+          pending={save.isPending || remove.isPending}
+          onCancel={() => setAskScope(null)}
+          onPick={(scope) => (askScope === 'save' ? save.mutate(scope) : remove.mutate(scope))}
+        />
+      ) : (
+        <div className="flex gap-2">
+          {transaction &&
+            (inSeries ? (
+              <Button variant="outline" onClick={() => setAskScope('delete')}>
+                {tc('delete')}
+              </Button>
+            ) : confirmDelete ? (
+              <Button
+                variant="outline"
+                onClick={() => remove.mutate(undefined)}
+                disabled={remove.isPending}
+              >
+                {t('deleteConfirm')}
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setConfirmDelete(true)}>
+                {tc('delete')}
+              </Button>
+            ))}
+          <Button type="submit" className="ml-auto" disabled={!valid || save.isPending}>
+            {tc('save')}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

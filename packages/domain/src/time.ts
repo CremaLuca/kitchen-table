@@ -103,6 +103,69 @@ export function localDateOf(instant: Date, timeZone: string): LocalDate {
   return formatLocalDate(year, month, day);
 }
 
+const clockFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Wall-clock fields of an instant in the given timezone, with the instant truncated to seconds. */
+function wallClock(instant: Date, timeZone: string) {
+  let f = clockFormatters.get(timeZone);
+  if (!f) {
+    if (!isValidTimeZone(timeZone)) {
+      throw new DomainError('invalid_timezone', `invalid timezone: "${timeZone}"`);
+    }
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    clockFormatters.set(timeZone, f);
+  }
+  const v: Record<string, number> = {};
+  for (const p of f.formatToParts(instant)) {
+    if (p.type !== 'literal') v[p.type] = Number(p.value);
+  }
+  return {
+    year: v.year!,
+    month: v.month!,
+    day: v.day!,
+    hour: v.hour!,
+    minute: v.minute!,
+    second: v.second!,
+  };
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Local time of day (`HH:MM:SS`) of an instant in the given timezone. */
+export function localTimeOf(instant: Date, timeZone: string): string {
+  const w = wallClock(instant, timeZone);
+  return `${pad2(w.hour)}:${pad2(w.minute)}:${pad2(w.second)}`;
+}
+
+function offsetMsAt(instant: Date, timeZone: string): number {
+  const w = wallClock(instant, timeZone);
+  const asUtc = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
+  return asUtc - Math.floor(instant.getTime() / 1000) * 1000;
+}
+
+/**
+ * The instant at which the wall clock in `timeZone` reads `date` + `time` (`HH:MM:SS`).
+ * A time skipped by a DST jump resolves to the instant after the gap.
+ */
+export function zonedDateTimeToInstant(date: LocalDate, time: string, timeZone: string): Date {
+  const m = /^(\d{2}):(\d{2}):(\d{2})$/.exec(time);
+  if (!m) throw new DomainError('invalid_time', `invalid time: "${time}"`);
+  const wall = toUtcMs(date) + (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000;
+  let guess = wall - offsetMsAt(new Date(wall), timeZone);
+  const second = wall - offsetMsAt(new Date(guess), timeZone);
+  if (second !== guess) guess = second;
+  return new Date(guess);
+}
+
 /** First instant of a local day (inclusive lower bound). */
 export function startOfLocalDay(date: LocalDate, timeZone: string): Date {
   const utcMidnight = toUtcMs(date);

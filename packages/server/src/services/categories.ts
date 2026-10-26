@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { assertCan, ownerPredicate, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite, sameValues } from '../concurrency';
 import type { ServiceContext } from '../context';
-import { categories, transactions, type CategoryKind } from '../db/schema';
+import { categories, repetitions, transactions, type CategoryKind } from '../db/schema';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors';
 
 export type CategoryRow = typeof categories.$inferSelect;
@@ -115,5 +115,15 @@ export async function deleteCategory(ctx: ServiceContext, actor: Actor, id: stri
     .limit(1);
   if (used)
     throw new ConflictError('category_in_use', 'A category with transactions cannot be deleted');
+  const [inSeries] = await ctx.db
+    .select({ one: sql`1` })
+    .from(repetitions)
+    .where(sql`${repetitions.template}->>'categoryId' = ${id}`)
+    .limit(1);
+  if (inSeries)
+    throw new ConflictError(
+      'category_in_use',
+      'A category used by a repeating transaction cannot be deleted',
+    );
   await ctx.db.delete(categories).where(and(eq(categories.id, id)));
 }

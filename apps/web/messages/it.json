@@ -79,7 +79,26 @@
       "target": "Saldo desiderato"
     },
     "targetBalance": "Saldo desiderato",
-    "deleteConfirm": "Conferma eliminazione"
+    "deleteConfirm": "Conferma eliminazione",
+    "repeat": {
+      "label": "Ripeti",
+      "none": "Non si ripete",
+      "daily": "Ogni giorno",
+      "weekly": "Ogni settimana",
+      "monthly": "Ogni mese",
+      "yearly": "Ogni anno",
+      "every": "Ogni N (1 = ogni volta)",
+      "until": "Fino al (facoltativo)",
+      "badge": "Ricorrente"
+    },
+    "scope": {
+      "saveTitle": "Quali occorrenze vuoi modificare?",
+      "deleteTitle": "Quali occorrenze vuoi eliminare?",
+      "this": "Solo questa",
+      "skip": "Salta questa",
+      "future": "Questa e le successive",
+      "all": "Tutte le occorrenze"
+    }
   },
   "calendar": {
     "previous": "Mese precedente",

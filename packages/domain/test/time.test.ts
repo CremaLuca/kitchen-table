@@ -3,11 +3,34 @@ import {
   addDays,
   endOfLocalDay,
   localDateOf,
+  localTimeOf,
   monthGrid,
   parseLocalDate,
   startOfLocalDay,
   weekdayOf,
+  zonedDateTimeToInstant,
 } from '../src';
+
+describe('wall-clock conversion', () => {
+  it('keeps the local time of day across a DST change', () => {
+    const winter = zonedDateTimeToInstant('2026-03-28', '09:30:00', 'Europe/Rome');
+    const summer = zonedDateTimeToInstant('2026-03-30', '09:30:00', 'Europe/Rome');
+    expect(winter.toISOString()).toBe('2026-03-28T08:30:00.000Z');
+    expect(summer.toISOString()).toBe('2026-03-30T07:30:00.000Z');
+    expect(localTimeOf(summer, 'Europe/Rome')).toBe('09:30:00');
+  });
+
+  it('moves a time skipped by the spring jump to just after the gap', () => {
+    const at = zonedDateTimeToInstant('2026-03-29', '02:30:00', 'Europe/Rome');
+    expect(localTimeOf(at, 'Europe/Rome')).toBe('03:30:00');
+  });
+
+  it('round-trips in zones with half-hour offsets', () => {
+    const at = zonedDateTimeToInstant('2026-10-25', '23:45:10', 'Asia/Kolkata');
+    expect(at.toISOString()).toBe('2026-10-25T18:15:10.000Z');
+    expect(localDateOf(at, 'Asia/Kolkata')).toBe('2026-10-25');
+  });
+});
 
 describe('local dates', () => {
   it('adds days across month and year ends', () => {

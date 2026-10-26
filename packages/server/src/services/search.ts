@@ -18,6 +18,7 @@ import {
   transactions,
 } from '../db/schema';
 import { ValidationError } from '../errors';
+import { ensureMaterialized, minDate } from './recurrence';
 import { accountScope } from './reports';
 import { getUserSettings } from './settings';
 import { cursorPredicate, encodeCursor, hydrate, type Page } from './transactions';
@@ -111,6 +112,13 @@ export async function searchTransactions(
   if (active.length === 0) return { items: [], nextCursor: null };
   const { timezone } = await getUserSettings(ctx.db, actor.userId);
   const limit = Math.min(input.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
+  const upper = query.terms.flatMap((t) => (t.kind === 'date' && t.to ? [t.to] : []));
+  await ensureMaterialized(
+    ctx,
+    active.map((a) => a.id),
+    timezone,
+    upper.length > 0 ? upper.reduce((a, b) => minDate(a, b)) : undefined,
+  );
 
   const rows = await ctx.db
     .select(getTableColumns(transactions))
@@ -134,6 +142,7 @@ export async function searchTransactions(
           active.map((a) => a.id),
         ),
         ...query.terms.map((t) => termToSql(t, timezone)),
+        eq(transactions.skipped, false),
         cursorPredicate(input.cursor),
       ),
     )

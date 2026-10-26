@@ -35,7 +35,12 @@ Out of scope for v1 (decided):
 - Categories are per owner (user or group), seeded from translated instance defaults
 - A category with transactions cannot be deleted
 - Days are bucketed in the user's timezone; first day of week is a user setting
-- Recurring transactions are generated lazily, with optional end date; edits target one, this-and-future, or all; projected balances go as far as the user's date picker
+- Recurring transactions are generated lazily, with optional end date; edits target one, this-and-future, or all; projected balances go as far as the user's date picker (at most 10 years); reads without an end date generate up to one year ahead
+- Balance adjustments cannot repeat; a skipped occurrence is a tombstone and stays skipped; detached occurrences survive bulk edits and deletes
+- A group has a single administrator (its creator, no transfer) who cannot leave, only delete the group; invites carry a viewer/editor role
+- Revoking a share removes access on the next request; the owner filter only narrows what the user may already see
+- Search keywords are written `_name:`, `_note:`, etc.; there is no legacy form without the underscore
+- Admin can create a one-time password-reset link and delete users (personal data deleted, memberships removed, group transactions kept)
 - Transfers are single-currency; the fee is in that currency
 - Deleting an account deletes its transactions permanently; backups are the user's job
 - Budgets are monthly or yearly, always starting on the 1st, no rollover
@@ -125,4 +130,4 @@ Debug e2e failures in this order: the Playwright error-context page snapshot, th
 ## Open Questions
 See the "Open questions" section in [kitchen-table.md](kitchen-table.md).
 kitche
-Still open after the backend implementation: user deletion, password reset without email, group admin transfer, sharing revocation, per-type notification preferences, API versioning policy beyond the `/api/v1` prefix, backup/restore guidance, licensing, project name. Implementation status and remaining work: [plans/1-starting-plan.md](plans/1-starting-plan.md).
+Still open after the backend implementation: per-type notification preferences, API versioning policy beyond the `/api/v1` prefix, backup/restore guidance, licensing, project name. Implementation status and remaining work: [plans/1-starting-plan.md](plans/1-starting-plan.md).

@@ -73,7 +73,19 @@ export function TransactionRow({
         className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left hover:bg-muted"
       >
         <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">{title}</span>
+          <span className="block truncate text-sm font-medium">
+            {title}
+            {tx.repetitionId && (
+              <span
+                role="img"
+                aria-label={t('repeat.badge')}
+                title={t('repeat.badge')}
+                className="ml-1"
+              >
+                ↻
+              </span>
+            )}
+          </span>
           <span className="block truncate text-xs text-muted-foreground">
             {when} · {subtitle}
           </span>

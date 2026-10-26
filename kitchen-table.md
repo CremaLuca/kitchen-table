@@ -86,7 +86,9 @@ Any of the transactions can be set to repeat every day, week, month, year; the r
 
 Occurrences are generated lazily (no cron): the server materializes them as transactions on demand, up to the furthest date requested (calendar month shown, projected-balance date picker), whenever data is read or written. A repetition is a “repetition” entity; its occurrences stay linked to it.
 
-Editing a repeating transaction asks the user which occurrences to change: only this one, this and future ones, or all since creation. Occurrences edited individually are detached and are not overwritten by later bulk edits. A single occurrence can be skipped (deleted) without ending the series.
+Editing a repeating transaction asks the user which occurrences to change: only this one, this and future ones, or all since creation. Occurrences edited individually are detached and are not overwritten by later bulk edits. A single occurrence can be skipped (deleted) without ending the series. Balance adjustments cannot repeat.
+
+Generation horizon: reads that name an end date generate up to it (at most 10 years ahead); reads without an end date (list, search, export) generate up to one year ahead of today.
 
 Account balances should show both current balance and projected balances separately.
 
@@ -132,7 +134,9 @@ Users should not be allowed to discover other users unless they know their usern
 
 At first only the administration user is created (env vars username and password), they can create new users and invite them (email + one-time limited-validity URL). New users can decide their name and must set a password at first access.
 
-There is only one app-administrator user.
+There is only one app-administrator user (the creator of a group is likewise its only administrator; no transfer).
+
+The administrator can create a one-time password-reset link for a user (no email needed) and can delete a user: the user's personal data is deleted, memberships are removed, transactions in groups are kept.
 
 Email is not required for a user, username and password are.
 
@@ -219,10 +223,10 @@ Notifications are not produced by a cron-worker but sent by the server when tran
 * Custom currency ownership (user, group, instance) and precision changes: decided, per owner; precision is locked once used (see PRODUCT_SPEC.md)
 * Deleting an account that is part of transfers: decided, the transfers are deleted too and the other account's balance changes
 * Group/user invite link without email is not bound to anyone: first person to use it wins (limited validity mitigates)
-* Group admin transfer, user deletion and password reset without email
-* Sharing revocation and per-type notification preferences
+* Group admin transfer: decided, none. User deletion and password reset without email: decided (see Users)
+* Sharing revocation: decided, access disappears on the next request, no copies. Per-type notification preferences still open
 * API docs/versioning: OpenAPI document under `/api/v1/openapi.json`; versioning policy still open
-* Search keyword list: decided (name, note, tag, type, account, category, amount, date, currency)
+* Search keyword list: decided, written `_name:`, `_note:`, `_tag:`, `_type:`, `_account:`, `_category:`, `_amount:`, `_date:`, `_currency:` (no legacy form without underscore)
 * Sync details: client IDs, deletions, clock skew, conflicts on personal data
 * Backup/restore guidance, licensing, project name
 * Out of v1 by decision: CSV import, receipts, expense splitting, debt tracking

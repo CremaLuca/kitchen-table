@@ -79,7 +79,26 @@
       "target": "Target balance"
     },
     "targetBalance": "Target balance",
-    "deleteConfirm": "Confirm delete"
+    "deleteConfirm": "Confirm delete",
+    "repeat": {
+      "label": "Repeat",
+      "none": "Does not repeat",
+      "daily": "Every day",
+      "weekly": "Every week",
+      "monthly": "Every month",
+      "yearly": "Every year",
+      "every": "Every N (1 = each)",
+      "until": "Until (optional)",
+      "badge": "Repeating"
+    },
+    "scope": {
+      "saveTitle": "Which occurrences should change?",
+      "deleteTitle": "Which occurrences should be deleted?",
+      "this": "Only this one",
+      "skip": "Skip this one",
+      "future": "This and following",
+      "all": "All occurrences"
+    }
   },
   "calendar": {
     "previous": "Previous month",

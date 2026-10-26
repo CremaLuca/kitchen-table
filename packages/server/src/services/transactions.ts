@@ -4,22 +4,53 @@ import {
   rateFromAmounts,
   startOfLocalDay,
   endOfLocalDay,
+  type Frequency,
   type LocalDate,
   type TransactionRecord,
   type TransactionType,
 } from '@kitchen-table/domain';
 import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { can, type Actor, type OwnerRef } from '../authz';
-import { DEFAULT_LIMIT, MAX_LIMIT, resolveWrite, sameValues } from '../concurrency';
+import { can, type Actor } from '../authz';
+import {
+  DEFAULT_LIMIT,
+  MAX_LIMIT,
+  resolveWrite,
+  sameValues,
+  staleWriteError,
+} from '../concurrency';
 import type { ServiceContext } from '../context';
 import type { Db } from '../db';
-import { accounts, categories, tags, transactionTags, transactions } from '../db/schema';
+import {
+  accounts,
+  categories,
+  repetitions,
+  tags,
+  transactionTags,
+  transactions,
+} from '../db/schema';
 import { NotFoundError, ValidationError } from '../errors';
 import { listAccounts, loadAccount, type AccountRow } from './accounts';
 import { precisionsFor } from './currencies';
+import { ensureMaterialized } from './recurrence';
+import {
+  createSeries,
+  deleteFromSeries,
+  editSeries,
+  sameRule,
+  type RepeatRule,
+  type Scope,
+  type TxValues,
+} from './series';
 import { getUserSettings } from './settings';
+import { setTags } from './tags';
 
 export type TransactionRow = typeof transactions.$inferSelect;
+
+export interface RepeatInput {
+  frequency: Frequency;
+  interval?: number | undefined;
+  endDate?: LocalDate | null | undefined;
+}
 
 export interface TransactionInput {
   type: TransactionType;
@@ -40,6 +71,8 @@ export interface TransactionInput {
   /** Conversion only; derived from the amounts when destinationAmount is given. */
   rate?: string | undefined;
   categoryId?: string | null | undefined;
+  /** Starts a series, or (scope future/all) replaces the rule of the existing one. */
+  repeat?: RepeatInput | undefined;
   updatedAt?: string | undefined;
 }
 
@@ -48,6 +81,8 @@ export interface TransactionDto {
   tags: string[];
   /** Conversion only: destination units per source unit. */
   rate: string | null;
+  /** Rule of the series this transaction belongs to. */
+  repeat: RepeatRule | null;
 }
 
 export const toRecord = (r: TransactionRow): TransactionRecord => ({
@@ -119,10 +154,19 @@ export async function hydrate(db: Db, rows: TransactionRow[]): Promise<Transacti
       }
     }
   }
+  const repIds = [...new Set(rows.flatMap((r) => (r.repetitionId ? [r.repetitionId] : [])))];
+  const rules = new Map<string, RepeatRule>();
+  if (repIds.length > 0) {
+    const reps = await db.select().from(repetitions).where(inArray(repetitions.id, repIds));
+    for (const r of reps) {
+      rules.set(r.id, { frequency: r.frequency, interval: r.interval, endDate: r.endDate });
+    }
+  }
   return rows.map((row) => ({
     row,
     tags: byTx.get(row.id) ?? [],
     rate: rates.get(row.id) ?? null,
+    repeat: row.repetitionId ? (rules.get(row.repetitionId) ?? null) : null,
   }));
 }
 
@@ -145,7 +189,7 @@ export async function getTransaction(
   id: string,
 ): Promise<TransactionDto> {
   const [row] = await ctx.db.select().from(transactions).where(eq(transactions.id, id));
-  if (!row) throw new NotFoundError();
+  if (!row || row.skipped) throw new NotFoundError();
   const accs = await ctx.db
     .select()
     .from(accounts)
@@ -185,9 +229,11 @@ export async function listTransactions(
   if (ids.length === 0) return { items: [], nextCursor: null };
 
   const { timezone } = await getUserSettings(ctx.db, actor.userId);
+  await ensureMaterialized(ctx, ids, timezone, f.to);
   const limit = Math.min(f.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
   const conditions: (SQL | undefined)[] = [
     or(inArray(transactions.accountId, ids), inArray(transactions.destinationAccountId, ids)),
+    eq(transactions.skipped, false),
     f.type ? eq(transactions.type, f.type) : undefined,
     f.from
       ? sql`${transactions.occurredAt} >= ${startOfLocalDay(f.from, timezone).toISOString()}::timestamptz`
@@ -210,39 +256,6 @@ export async function listTransactions(
   };
 }
 
-async function upsertTags(
-  tx: Db,
-  owner: OwnerRef,
-  transactionId: string,
-  names: string[],
-  now: Date,
-): Promise<void> {
-  await tx.delete(transactionTags).where(eq(transactionTags.transactionId, transactionId));
-  if (names.length === 0) return;
-  await tx
-    .insert(tags)
-    .values(
-      names.map((name) => ({
-        ownerType: owner.ownerType,
-        ownerId: owner.ownerId,
-        name,
-        updatedAt: now,
-      })),
-    )
-    .onConflictDoNothing();
-  const rows = await tx
-    .select({ id: tags.id })
-    .from(tags)
-    .where(
-      and(
-        eq(tags.ownerType, owner.ownerType),
-        eq(tags.ownerId, owner.ownerId),
-        inArray(tags.name, names),
-      ),
-    );
-  await tx.insert(transactionTags).values(rows.map((t) => ({ transactionId, tagId: t.id })));
-}
-
 function normalizeTags(input: string[] | undefined): string[] {
   const out = new Set<string>();
   for (const t of input ?? []) {
@@ -263,7 +276,10 @@ async function balanceBefore(
     .select()
     .from(transactions)
     .where(
-      or(eq(transactions.accountId, accountId), eq(transactions.destinationAccountId, accountId)),
+      and(
+        or(eq(transactions.accountId, accountId), eq(transactions.destinationAccountId, accountId)),
+        eq(transactions.skipped, false),
+      ),
     );
   const balances = computeBalances(rows.filter((r) => r.id !== excludeId).map(toRecord), upTo);
   return balances.get(accountId)?.get(currency) ?? 0n;
@@ -398,46 +414,102 @@ export async function upsertTransaction(
   actor: Actor,
   id: string,
   input: TransactionInput,
+  scope: Scope = 'this',
 ): Promise<{ dto: TransactionDto; created: boolean }> {
-  const [existing] = await ctx.db.select().from(transactions).where(eq(transactions.id, id));
-  if (existing) await loadAccount(ctx, actor, existing.accountId, 'write');
+  const [peek] = await ctx.db.select().from(transactions).where(eq(transactions.id, id));
+  if (peek?.skipped) throw new NotFoundError();
+  if (peek) await loadAccount(ctx, actor, peek.accountId, 'write');
   const account = await loadAccount(ctx, actor, input.accountId, 'write');
   const precisions = await precisionsFor(ctx.db, account);
-  const values = await buildValues(ctx, actor, id, input, account, precisions);
+  const values: TxValues = await buildValues(ctx, actor, id, input, account, precisions);
   const tagNames = normalizeTags(input.tags);
   const now = ctx.now();
+  const { timezone } = await getUserSettings(ctx.db, actor.userId);
+  const repeat: RepeatRule | undefined = input.repeat && {
+    frequency: input.repeat.frequency,
+    interval: input.repeat.interval ?? 1,
+    endDate: input.repeat.endDate ?? null,
+  };
+  if (repeat && input.type === 'adjustment') {
+    throw new ValidationError('adjustment_not_repeatable', 'Balance adjustments cannot repeat');
+  }
 
-  if (!existing) {
+  if (!peek) {
     await ctx.db.transaction(async (tx) => {
-      await tx.insert(transactions).values({ id, ...values, createdAt: now, updatedAt: now });
-      await upsertTags(tx, account, id, tagNames, now);
+      const series = repeat
+        ? await createSeries(tx, account, values, tagNames, repeat, timezone, now)
+        : undefined;
+      await tx
+        .insert(transactions)
+        .values({ id, ...values, ...series, createdAt: now, updatedAt: now });
+      await setTags(tx, account, [id], tagNames, now);
     });
     return { dto: await getTransaction(ctx, actor, id), created: true };
   }
 
-  const currentTags = (await hydrate(ctx.db, [existing]))[0]!.tags;
-  const unchanged =
-    sameValues(existing, values) &&
-    JSON.stringify([...currentTags].sort()) === JSON.stringify([...tagNames].sort());
-  if (resolveWrite(existing, input.updatedAt, unchanged) === 'update') {
-    await ctx.db.transaction(async (tx) => {
-      await tx
-        .update(transactions)
-        .set({ ...values, updatedAt: now })
-        .where(eq(transactions.id, id));
-      await upsertTags(tx, account, id, tagNames, now);
-    });
-  }
+  await ctx.db.transaction(async (tx) => {
+    const [cur] = await tx.select().from(transactions).where(eq(transactions.id, id)).for('update');
+    if (!cur || cur.skipped) throw new NotFoundError();
+    const [rep] = cur.repetitionId
+      ? await tx
+          .select()
+          .from(repetitions)
+          .where(eq(repetitions.id, cur.repetitionId))
+          .for('update')
+      : [];
+    const currentTags = (await hydrate(tx, [cur]))[0]!.tags;
+    const sameTags =
+      JSON.stringify([...currentTags].sort()) === JSON.stringify([...tagNames].sort());
+    const repeatChanged = rep
+      ? scope !== 'this' && repeat !== undefined && !sameRule(rep, repeat)
+      : repeat !== undefined;
+    const unchanged = sameValues(cur, values) && sameTags && !repeatChanged;
+    if (resolveWrite(cur, input.updatedAt, unchanged) === 'replay') return;
+
+    if (rep && scope !== 'this') {
+      await editSeries(tx, { rep, target: cur, scope, values, tagNames, repeat, timezone, now });
+      return;
+    }
+    const series =
+      !rep && repeat
+        ? await createSeries(tx, account, values, tagNames, repeat, timezone, now)
+        : undefined;
+    const updated = await tx
+      .update(transactions)
+      .set({ ...values, ...series, ...(rep ? { detached: true } : {}), updatedAt: now })
+      .where(and(eq(transactions.id, id), eq(transactions.updatedAt, cur.updatedAt)))
+      .returning({ id: transactions.id });
+    if (updated.length === 0) throw staleWriteError(cur);
+    await setTags(tx, account, [id], tagNames, now);
+  });
   return { dto: await getTransaction(ctx, actor, id), created: false };
 }
 
+/** Deletes a transaction; for a series occurrence `scope` picks skip-one, this-and-future or all. */
 export async function deleteTransaction(
   ctx: ServiceContext,
   actor: Actor,
   id: string,
+  scope: Scope = 'this',
 ): Promise<void> {
   const [row] = await ctx.db.select().from(transactions).where(eq(transactions.id, id));
-  if (!row) throw new NotFoundError();
+  if (!row || row.skipped) throw new NotFoundError();
   await loadAccount(ctx, actor, row.accountId, 'write');
-  await ctx.db.delete(transactions).where(eq(transactions.id, id));
+  const now = ctx.now();
+  await ctx.db.transaction(async (tx) => {
+    const [cur] = await tx.select().from(transactions).where(eq(transactions.id, id)).for('update');
+    if (!cur || cur.skipped) throw new NotFoundError();
+    const [rep] = cur.repetitionId
+      ? await tx
+          .select()
+          .from(repetitions)
+          .where(eq(repetitions.id, cur.repetitionId))
+          .for('update')
+      : [];
+    if (!rep) {
+      await tx.delete(transactions).where(eq(transactions.id, id));
+      return;
+    }
+    await deleteFromSeries(tx, rep, cur, scope, now);
+  });
 }

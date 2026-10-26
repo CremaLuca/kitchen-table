@@ -17,6 +17,7 @@ import { budgetItems, budgets, categories } from '../db/schema';
 import { NotFoundError, ValidationError } from '../errors';
 import { accountScope, loadFlowRecords } from './reports';
 import { precisionsFor } from './currencies';
+import { ensureMaterialized } from './recurrence';
 import { getUserSettings } from './settings';
 
 export interface BudgetItemInput {
@@ -183,6 +184,12 @@ export async function getBudgetStatus(
   const included = found.budget.accountIds
     ? mine.filter((a) => found.budget.accountIds!.includes(a.id))
     : mine;
+  await ensureMaterialized(
+    ctx,
+    included.map((a) => a.id),
+    timezone,
+    end,
+  );
   const txs = await loadFlowRecords(
     ctx,
     included.map((a) => a.id),

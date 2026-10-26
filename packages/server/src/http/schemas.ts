@@ -85,6 +85,37 @@ export const AccountSchema = z
   })
   .openapi('Account');
 
+export const FrequencySchema = z.enum(['daily', 'weekly', 'monthly', 'yearly']);
+
+export const RepeatInputSchema = z
+  .object({
+    frequency: FrequencySchema,
+    interval: z
+      .number()
+      .int()
+      .min(1)
+      .max(1000)
+      .optional()
+      .openapi({ description: 'Every N units; default 1' }),
+    endDate: LocalDateText.nullish().openapi({
+      description: 'Last day of the series, inclusive; none = forever',
+    }),
+  })
+  .openapi('RepeatInput');
+
+export const RepeatSchema = z
+  .object({
+    frequency: FrequencySchema,
+    interval: z.number().int(),
+    endDate: LocalDateText.nullable(),
+  })
+  .openapi('Repeat');
+
+export const ScopeSchema = z.enum(['this', 'future', 'all']).openapi({
+  description:
+    'Which occurrences of a repeating transaction to change: only this one (detaches it; delete skips it), this and later ones, or the whole series. Detached occurrences are never overwritten.',
+});
+
 const txBase = z.object({
   accountId: Uuid,
   occurredAt: Instant,
@@ -92,6 +123,10 @@ const txBase = z.object({
   name: z.string().max(200).nullish(),
   notes: z.string().max(2000).nullish(),
   tags: z.array(z.string().min(1).max(50)).max(20).optional(),
+  repeat: RepeatInputSchema.optional().openapi({
+    description:
+      'Makes the transaction the first occurrence of a series (not for adjustments). With scope future or all on an existing occurrence it replaces the rule.',
+  }),
   updatedAt: Instant.optional().openapi({
     description: 'updatedAt last read; required to change an existing transaction',
   }),
@@ -155,6 +190,11 @@ export const TransactionSchema = z
       .openapi({ description: 'Conversions only, derived from the amounts' }),
     categoryId: Uuid.nullable(),
     repetitionId: Uuid.nullable(),
+    occurrenceDate: LocalDateText.nullable(),
+    detached: z
+      .boolean()
+      .openapi({ description: 'Edited on its own; bulk edits of the series skip it' }),
+    repeat: RepeatSchema.nullable(),
     createdAt: Instant,
     updatedAt: Instant,
   })

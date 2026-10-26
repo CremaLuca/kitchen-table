@@ -539,6 +539,22 @@
             ],
             "format": "uuid"
           },
+          "occurrenceDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "2026-10-25",
+            "description": "Calendar day, YYYY-MM-DD"
+          },
+          "detached": {
+            "type": "boolean",
+            "description": "Edited on its own; bulk edits of the series skip it"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/Repeat"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -567,8 +583,45 @@
           "rate",
           "categoryId",
           "repetitionId",
+          "occurrenceDate",
+          "detached",
+          "repeat",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "Repeat": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "yearly"
+            ]
+          },
+          "interval": {
+            "type": "integer"
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "2026-10-25",
+            "description": "Calendar day, YYYY-MM-DD"
+          }
+        },
+        "required": [
+          "frequency",
+          "interval",
+          "endDate"
         ]
       },
       "TransactionInput": {
@@ -612,6 +665,9 @@
                   "maxLength": 50
                 },
                 "maxItems": 20
+              },
+              "repeat": {
+                "$ref": "#/components/schemas/RepeatInput"
               },
               "updatedAt": {
                 "type": "string",
@@ -687,6 +743,9 @@
                 },
                 "maxItems": 20
               },
+              "repeat": {
+                "$ref": "#/components/schemas/RepeatInput"
+              },
               "updatedAt": {
                 "type": "string",
                 "format": "date-time",
@@ -760,6 +819,9 @@
                   "maxLength": 50
                 },
                 "maxItems": 20
+              },
+              "repeat": {
+                "$ref": "#/components/schemas/RepeatInput"
               },
               "updatedAt": {
                 "type": "string",
@@ -838,6 +900,9 @@
                   "maxLength": 50
                 },
                 "maxItems": 20
+              },
+              "repeat": {
+                "$ref": "#/components/schemas/RepeatInput"
               },
               "updatedAt": {
                 "type": "string",
@@ -924,6 +989,9 @@
                 },
                 "maxItems": 20
               },
+              "repeat": {
+                "$ref": "#/components/schemas/RepeatInput"
+              },
               "updatedAt": {
                 "type": "string",
                 "format": "date-time",
@@ -957,6 +1025,39 @@
             ]
           }
         ]
+      },
+      "RepeatInput": {
+        "type": "object",
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "yearly"
+            ]
+          },
+          "interval": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Every N units; default 1"
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "2026-10-25",
+            "description": "Last day of the series, inclusive; none = forever"
+          }
+        },
+        "required": [
+          "frequency"
+        ],
+        "description": "Makes the transaction the first occurrence of a series (not for adjustments). With scope future or all on an existing occurrence it replaces the rule."
       },
       "Balances": {
         "type": "object",
@@ -4135,7 +4236,7 @@
           }
         ],
         "summary": "Create or update a transaction by client-generated id",
-        "description": "Idempotent: repeating an identical request succeeds. Changing an existing transaction requires the updatedAt you last read, otherwise 409.",
+        "description": "Idempotent: repeating an identical request succeeds. Changing an existing transaction requires the updatedAt you last read, otherwise 409. For a repeating transaction `scope` (default this) selects the occurrences changed.",
         "parameters": [
           {
             "schema": {
@@ -4145,6 +4246,21 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "this",
+                "future",
+                "all"
+              ],
+              "description": "Which occurrences of a repeating transaction to change: only this one (detaches it; delete skips it), this and later ones, or the whole series. Detached occurrences are never overwritten."
+            },
+            "required": false,
+            "description": "Which occurrences of a repeating transaction to change: only this one (detaches it; delete skips it), this and later ones, or the whole series. Detached occurrences are never overwritten.",
+            "name": "scope",
+            "in": "query"
           }
         ],
         "requestBody": {
@@ -4239,6 +4355,8 @@
             "bearerAuth": []
           }
         ],
+        "summary": "Delete a transaction",
+        "description": "For a repeating transaction `scope` (default this) deletes: this = skip the occurrence, future = it and later ones, all = the series. Detached occurrences survive future/all.",
         "parameters": [
           {
             "schema": {
@@ -4248,6 +4366,21 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "this",
+                "future",
+                "all"
+              ],
+              "description": "Which occurrences of a repeating transaction to change: only this one (detaches it; delete skips it), this and later ones, or the whole series. Detached occurrences are never overwritten."
+            },
+            "required": false,
+            "description": "Which occurrences of a repeating transaction to change: only this one (detaches it; delete skips it), this and later ones, or the whole series. Detached occurrences are never overwritten.",
+            "name": "scope",
+            "in": "query"
           }
         ],
         "responses": {

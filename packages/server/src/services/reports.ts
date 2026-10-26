@@ -14,11 +14,12 @@ import {
   type TransactionRecord,
   type Weekday,
 } from '@kitchen-table/domain';
-import { and, gte, inArray, lt, or } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, or } from 'drizzle-orm';
 import { ownerPredicate, type Actor } from '../authz';
 import type { ServiceContext } from '../context';
 import { categories, transactions } from '../db/schema';
 import { listAccounts, type AccountRow } from './accounts';
+import { ensureMaterialized, maxDate } from './recurrence';
 import { getUserSettings } from './settings';
 import { toRecord } from './transactions';
 
@@ -47,6 +48,7 @@ export async function loadFlowRecords(
     .where(
       and(
         inArray(transactions.accountId, accountIds),
+        eq(transactions.skipped, false),
         window ? gte(transactions.occurredAt, window.from) : undefined,
         window ? lt(transactions.occurredAt, window.to) : undefined,
       ),
@@ -85,6 +87,7 @@ export async function getBalances(
   const projectedUpTo = new Date(endOfLocalDay(date, timezone).getTime() - 1);
   const { all } = await accountScope(ctx, actor);
   const ids = all.map((a) => a.id);
+  await ensureMaterialized(ctx, ids, timezone, maxDate(localDateOf(now, timezone), date));
 
   const rows =
     ids.length === 0
@@ -93,9 +96,12 @@ export async function getBalances(
           .select()
           .from(transactions)
           .where(
-            or(
-              inArray(transactions.accountId, ids),
-              inArray(transactions.destinationAccountId, ids),
+            and(
+              or(
+                inArray(transactions.accountId, ids),
+                inArray(transactions.destinationAccountId, ids),
+              ),
+              eq(transactions.skipped, false),
             ),
           );
   const records = rows.map(toRecord);
@@ -151,6 +157,12 @@ export async function getCalendar(
   const firstWeekday = settings.firstWeekday as Weekday;
   const { from, to } = calendarRange(year, month, firstWeekday);
   const { active } = await accountScope(ctx, actor);
+  await ensureMaterialized(
+    ctx,
+    active.map((a) => a.id),
+    settings.timezone,
+    to,
+  );
   const txs = await loadFlowRecords(
     ctx,
     active.map((a) => a.id),
@@ -186,6 +198,12 @@ export async function getStatistics(
   const to = input.to ?? today;
   const from = input.from ?? `${today.slice(0, 7)}-01`;
   const { active } = await accountScope(ctx, actor);
+  await ensureMaterialized(
+    ctx,
+    active.map((a) => a.id),
+    timezone,
+    to,
+  );
   const txs = await loadFlowRecords(
     ctx,
     active.map((a) => a.id),

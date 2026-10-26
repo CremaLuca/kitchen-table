@@ -2301,11 +2301,14 @@ export interface paths {
         };
         /**
          * Create or update a transaction by client-generated id
-         * @description Idempotent: repeating an identical request succeeds. Changing an existing transaction requires the updatedAt you last read, otherwise 409.
+         * @description Idempotent: repeating an identical request succeeds. Changing an existing transaction requires the updatedAt you last read, otherwise 409. For a repeating transaction `scope` (default this) selects the occurrences changed.
          */
         put: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Which occurrences of a repeating transaction to change: only this one (detaches it; delete skips it), this and later ones, or the whole series. Detached occurrences are never overwritten. */
+                    scope?: "this" | "future" | "all";
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -2384,9 +2387,16 @@ export interface paths {
             };
         };
         post?: never;
+        /**
+         * Delete a transaction
+         * @description For a repeating transaction `scope` (default this) deletes: this = skip the occurrence, future = it and later ones, all = the series. Detached occurrences survive future/all.
+         */
         delete: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Which occurrences of a repeating transaction to change: only this one (detaches it; delete skips it), this and later ones, or the whole series. Detached occurrences are never overwritten. */
+                    scope?: "this" | "future" | "all";
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -3291,6 +3301,14 @@ export interface components {
             /** Format: uuid */
             repetitionId: string | null;
             /**
+             * @description Calendar day, YYYY-MM-DD
+             * @example 2026-10-25
+             */
+            occurrenceDate: string | null;
+            /** @description Edited on its own; bulk edits of the series skip it */
+            detached: boolean;
+            repeat: components["schemas"]["Repeat"];
+            /**
              * Format: date-time
              * @example 2026-10-25T14:30:00+02:00
              */
@@ -3301,6 +3319,16 @@ export interface components {
              */
             updatedAt: string;
         };
+        Repeat: {
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly" | "yearly";
+            interval: number;
+            /**
+             * @description Calendar day, YYYY-MM-DD
+             * @example 2026-10-25
+             */
+            endDate: string | null;
+        } | null;
         TransactionInput: {
             /** Format: uuid */
             accountId: string;
@@ -3314,6 +3342,7 @@ export interface components {
             name?: string | null;
             notes?: string | null;
             tags?: string[];
+            repeat?: components["schemas"]["RepeatInput"];
             /**
              * Format: date-time
              * @description updatedAt last read; required to change an existing transaction
@@ -3342,6 +3371,7 @@ export interface components {
             name?: string | null;
             notes?: string | null;
             tags?: string[];
+            repeat?: components["schemas"]["RepeatInput"];
             /**
              * Format: date-time
              * @description updatedAt last read; required to change an existing transaction
@@ -3370,6 +3400,7 @@ export interface components {
             name?: string | null;
             notes?: string | null;
             tags?: string[];
+            repeat?: components["schemas"]["RepeatInput"];
             /**
              * Format: date-time
              * @description updatedAt last read; required to change an existing transaction
@@ -3403,6 +3434,7 @@ export interface components {
             name?: string | null;
             notes?: string | null;
             tags?: string[];
+            repeat?: components["schemas"]["RepeatInput"];
             /**
              * Format: date-time
              * @description updatedAt last read; required to change an existing transaction
@@ -3441,6 +3473,7 @@ export interface components {
             name?: string | null;
             notes?: string | null;
             tags?: string[];
+            repeat?: components["schemas"]["RepeatInput"];
             /**
              * Format: date-time
              * @description updatedAt last read; required to change an existing transaction
@@ -3459,6 +3492,18 @@ export interface components {
              * @example 1250
              */
             targetBalance?: string;
+        };
+        /** @description Makes the transaction the first occurrence of a series (not for adjustments). With scope future or all on an existing occurrence it replaces the rule. */
+        RepeatInput: {
+            /** @enum {string} */
+            frequency: "daily" | "weekly" | "monthly" | "yearly";
+            /** @description Every N units; default 1 */
+            interval?: number;
+            /**
+             * @description Last day of the series, inclusive; none = forever
+             * @example 2026-10-25
+             */
+            endDate?: string | null;
         };
         Balances: {
             /**

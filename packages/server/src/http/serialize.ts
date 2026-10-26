@@ -53,6 +53,7 @@ export const serializeTransaction = ({
   row: r,
   tags,
   rate,
+  repeat,
 }: TransactionDto): z.infer<typeof TransactionSchema> => ({
   id: r.id,
   type: r.type,
@@ -70,6 +71,9 @@ export const serializeTransaction = ({
   rate,
   categoryId: r.categoryId,
   repetitionId: r.repetitionId,
+  occurrenceDate: r.occurrenceDate,
+  detached: r.detached,
+  repeat,
   createdAt: iso(r.createdAt),
   updatedAt: iso(r.updatedAt),
 });
