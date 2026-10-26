@@ -344,10 +344,10 @@ export async function createPasswordReset(
   actor: Actor,
   userId: string,
   expiresInHours = RESET_HOURS,
-): Promise<{ info: PasswordResetInfo; token: string; url: string }> {
+): Promise<{ info: PasswordResetInfo; email: string; token: string; url: string }> {
   assertAdmin(actor);
   const [target] = await deps.db
-    .select({ username: user.username, name: user.name })
+    .select({ username: user.username, name: user.name, email: user.email })
     .from(user)
     .where(eq(user.id, userId));
   if (!target) throw new NotFoundError();
@@ -362,7 +362,8 @@ export async function createPasswordReset(
       .values({ tokenHash: hashToken(token), userId, createdBy: actor.userId, expiresAt });
   });
   return {
-    info: { ...target, expiresAt },
+    info: { username: target.username, name: target.name, expiresAt },
+    email: target.email,
     token,
     url: `${deps.config.publicUrl}/reset/${token}`,
   };

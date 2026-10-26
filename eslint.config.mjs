@@ -66,6 +66,10 @@ export default tseslint.config(
     files: ['**/*.test.ts', '**/test/**/*.ts', 'tests/**/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
+  {
+    files: ['apps/web/public/sw.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.serviceworker } },
+  },
 
   // Layer boundaries (see plans/1-starting-plan.md).
   {

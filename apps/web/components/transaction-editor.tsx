@@ -4,13 +4,15 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useAccounts, useCategories, useCurrencies, useSettings } from '../lib/queries';
-import type { Transaction } from '../lib/types';
+import type { PendingTransaction } from '../lib/pending';
 import { TransactionForm, type FormDefaults } from './transaction-form';
 import { Sheet } from './ui/sheet';
 
 interface OpenOptions {
-  transaction?: Transaction;
+  transaction?: PendingTransaction;
   defaults?: FormDefaults;
+  /** Opened from a list: show a back button that returns to it. */
+  back?: boolean;
 }
 
 const Context = createContext<(options?: OpenOptions) => void>(() => undefined);
@@ -35,6 +37,7 @@ export function TransactionEditorProvider({ children }: { children: ReactNode })
         open={target !== null}
         onOpenChange={(o) => !o && close()}
         title={target?.transaction ? t('edit') : t('add')}
+        {...(target?.back ? { onBack: close } : {})}
       >
         {target && (
           <EditorBody
@@ -49,7 +52,11 @@ export function TransactionEditorProvider({ children }: { children: ReactNode })
   );
 }
 
-function EditorBody({ transaction, defaults, onDone }: OpenOptions & { onDone: () => void }) {
+function EditorBody({
+  transaction,
+  defaults,
+  onDone,
+}: Omit<OpenOptions, 'back'> & { onDone: () => void }) {
   const t = useTranslations();
   const settings = useSettings();
   const accounts = useAccounts();

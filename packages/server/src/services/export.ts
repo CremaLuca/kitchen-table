@@ -36,12 +36,13 @@ export function csvCell(value: string, isText: boolean): string {
 /**
  * One flat table. Source account: expenses and transfers; destination account: earnings and
  * transfers. A conversion is a transfer inside one account between two currencies.
+ * Yields the CSV in chunks (header first, then one chunk per page) so large exports stream.
  */
-export async function exportCsv(
+export async function* exportCsv(
   ctx: ServiceContext,
   actor: Actor,
   range: { from?: string | undefined; to?: string | undefined },
-): Promise<string> {
+): AsyncGenerator<string, void> {
   const visible = await listAccounts(ctx, actor);
   const accountName = new Map(visible.map((a) => [a.id, a.name]));
   const precisionByOwner = new Map<string, Map<string, number>>();
@@ -59,10 +60,11 @@ export async function exportCsv(
     ).map((c) => [c.id, c]),
   );
 
-  const lines: string[] = [HEADER.join(',')];
+  yield `${HEADER.join(',')}\r\n`;
   let cursor: string | undefined;
   do {
     const page = await listTransactions(ctx, actor, { ...range, limit: 200, cursor });
+    const lines: string[] = [];
     for (const { row: r, tags } of page.items) {
       const prec =
         precisionByOwner.get(ownerOf.get(r.accountId) ?? '') ?? new Map<string, number>();
@@ -134,7 +136,7 @@ export async function exportCsv(
       ];
       lines.push(cells.map(([v, text]) => csvCell(v, text)).join(','));
     }
+    if (lines.length > 0) yield `${lines.join('\r\n')}\r\n`;
     cursor = page.nextCursor ?? undefined;
   } while (cursor);
-  return `${lines.join('\r\n')}\r\n`;
 }

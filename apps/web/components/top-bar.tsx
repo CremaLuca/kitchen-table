@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { DropdownMenu } from 'radix-ui';
 import { Suspense } from 'react';
 import { api, unwrap } from '../lib/api';
+import { clearOfflineData } from '../lib/offline';
 import { useMe } from '../lib/queries';
 import { OwnerFilterSelect } from './owner-filter-select';
 import { SearchBar } from './search-bar';
@@ -25,6 +26,7 @@ export function TopBar() {
 
   const logout = async () => {
     await unwrap(api.POST('/api/v1/auth/logout'));
+    await clearOfflineData();
     client.clear();
     router.push('/login');
   };

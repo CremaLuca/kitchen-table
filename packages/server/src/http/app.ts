@@ -7,9 +7,11 @@ import { user } from '../db/auth-schema';
 import { toAppError, UnauthorizedError } from '../errors';
 import { registerAccountRoutes } from './routes/account';
 import { registerGroups } from './routes/groups';
+import { registerNotifications } from './routes/notifications';
 import { registerReference } from './routes/reference';
 import { registerReports } from './routes/reports';
 import { registerShares } from './routes/shares';
+import { registerSync } from './routes/sync';
 import { registerTransactions } from './routes/transactions';
 import { assertSameOrigin, type AppEnv } from './helpers';
 
@@ -103,7 +105,9 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   registerReference(app, deps);
   registerGroups(app, deps);
   registerShares(app, deps);
+  registerNotifications(app, deps);
   registerTransactions(app, deps);
+  registerSync(app, deps);
   registerReports(app, deps);
 
   app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {

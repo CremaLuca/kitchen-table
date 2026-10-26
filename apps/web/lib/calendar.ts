@@ -13,6 +13,12 @@ export function shiftMonth(month: string, delta: number): string {
 
 export const monthOf = (date: string): string => date.slice(0, 7);
 
+/** `YYYY-MM-DD` moved by whole days. */
+export function shiftDate(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 export function weekdayLabel(weekday: number, locale: string): string {
   // 2023-01-01 was a Sunday.
   return new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(

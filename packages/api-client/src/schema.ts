@@ -3825,6 +3825,335 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/push/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether web push is available and the key to subscribe with */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Push configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PushConfig"];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Register this device for push notifications
+         * @description Idempotent by endpoint. Push needs HTTPS (localhost excepted) and VAPID keys on the server.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PushSubscription"];
+                };
+            };
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Malformed request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. stale updatedAt or resource in use */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request is well-formed but violates a rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Stop push notifications on this device */
+        delete: {
+            parameters: {
+                query: {
+                    endpoint: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your latest notifications, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notifications */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Notification"][];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark all your notifications as read */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions": {
         parameters: {
             query?: never;
@@ -4235,7 +4564,7 @@ export interface paths {
         };
         /**
          * Search transactions of non-hidden accounts
-         * @description Free text searches all fields. Keywords: name, note, tag, type, account, category, amount, date, currency, e.g. `coffee type: expense amount: >=3 date: 2026-10`.
+         * @description Free text searches all fields. Keywords are prefixed with an underscore: _name, _note, _tag, _type, _account, _category, _amount, _date, _currency, _owner, e.g. `coffee _type: expense _amount: >=3 _date: 2026-10`.
          */
         get: {
             parameters: {
@@ -4319,6 +4648,107 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay transaction creates, edits and deletes made offline
+         * @description Operations run in order and are idempotent by transaction id. A write or delete based on an outdated version wins on group transactions when its `clientUpdatedAt` is newer than the stored change (last write wins); on personal transactions it is reported as a conflict.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        operations: components["schemas"]["SyncOperation"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description One result per operation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            results: components["schemas"]["SyncResult"][];
+                        };
+                    };
+                };
+                /** @description Malformed request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. stale updatedAt or resource in use */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request is well-formed but violates a rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5004,6 +5434,8 @@ export interface components {
             /** @description Shown once; share the url with the invitee */
             token: string;
             url: string;
+            /** @description True when the link was sent to the invite email */
+            emailed: boolean;
         };
         CreatedPasswordReset: {
             username: string | null;
@@ -5016,6 +5448,8 @@ export interface components {
             /** @description Shown once; share the url with the user */
             token: string;
             url: string;
+            /** @description True when the link was sent to the user email */
+            emailed: boolean;
         };
         Currency: {
             /** @enum {string} */
@@ -5135,6 +5569,8 @@ export interface components {
             /** @description Shown once; share the url with the invitee */
             token: string;
             url: string;
+            /** @description True when the link was sent to the invite email */
+            emailed: boolean;
         };
         Owner: {
             /** @enum {string} */
@@ -5168,6 +5604,39 @@ export interface components {
              * @example 2026-10-25T14:30:00+02:00
              */
             updatedAt: string;
+        };
+        PushConfig: {
+            enabled: boolean;
+            /** @description VAPID key for `pushManager.subscribe` */
+            publicKey: string | null;
+        };
+        PushSubscription: {
+            /** Format: uri */
+            endpoint: string;
+            keys: {
+                p256dh: string;
+                auth: string;
+            };
+        };
+        Notification: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "shared_transaction" | "group_invite" | "budget_exceeded" | "recurring_reminder";
+            title: string;
+            body: string;
+            /** @description App path (or link) the notification leads to */
+            url: string;
+            /**
+             * Format: date-time
+             * @example 2026-10-25T14:30:00+02:00
+             */
+            readAt: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-10-25T14:30:00+02:00
+             */
+            createdAt: string;
         };
         TransactionPage: {
             items: components["schemas"]["Transaction"][];
@@ -5419,6 +5888,47 @@ export interface components {
              * @example 2026-10-25
              */
             endDate?: string | null;
+        };
+        SyncResult: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description deleted: removed, or already gone. superseded: a newer change to a group transaction exists and was kept. conflict: a personal transaction changed elsewhere; nothing was applied.
+             * @enum {string}
+             */
+            status: "created" | "updated" | "deleted" | "superseded" | "conflict" | "rejected";
+            transaction: components["schemas"]["Transaction"] & (Record<string, never> | null);
+            error: {
+                code: string;
+                message: string;
+            } | null;
+        };
+        SyncOperation: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the change was made on the device
+             * @example 2026-10-25T14:30:00+02:00
+             */
+            clientUpdatedAt: string;
+            /**
+             * @description Which occurrences of a repeating transaction to change: only this one (detaches it; delete skips it), this and later ones, or the whole series. Detached occurrences are never overwritten.
+             * @enum {string}
+             */
+            scope?: "this" | "future" | "all";
+            transaction?: components["schemas"]["TransactionInput"] & unknown;
+            /**
+             * @description Delete the transaction
+             * @enum {boolean}
+             */
+            delete?: true;
+            /**
+             * Format: date-time
+             * @description Delete only: updatedAt the device last read; omit when it never saw a stored version
+             * @example 2026-10-25T14:30:00+02:00
+             */
+            baseUpdatedAt?: string;
         };
         Balances: {
             /**

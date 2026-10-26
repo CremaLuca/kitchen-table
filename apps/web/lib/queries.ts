@@ -29,6 +29,8 @@ export const keys = {
   balances: (asOf: string, owners?: string) => ['data', 'balances', asOf, owners] as const,
   search: (q: string, owners?: string) => ['data', 'search', q, owners] as const,
   shares: ['data', 'shares'] as const,
+  notifications: ['notifications'] as const,
+  pushConfig: ['pushConfig'] as const,
   apiKeys: ['apiKeys'] as const,
   adminUsers: ['admin', 'users'] as const,
   adminInvites: ['admin', 'invites'] as const,
@@ -72,9 +74,7 @@ export const useCalendar = (month: string) => {
     queryKey: keys.calendar(month, param),
     enabled: ready,
     queryFn: () =>
-      unwrap(
-        api.GET('/api/v1/calendar', { params: { query: { month, ...ownersQuery(param) } } }),
-      ),
+      unwrap(api.GET('/api/v1/calendar', { params: { query: { month, ...ownersQuery(param) } } })),
     placeholderData: (previous) => previous,
   });
 };
@@ -193,7 +193,12 @@ export const useSearch = (q: string) => {
       unwrap(
         api.GET('/api/v1/search', {
           params: {
-            query: { q, limit: 50, ...ownersQuery(param), ...(pageParam ? { cursor: pageParam } : {}) },
+            query: {
+              q,
+              limit: 50,
+              ...ownersQuery(param),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
           },
         }),
       ),
@@ -216,4 +221,24 @@ export const useSuggestions = (kind: 'name' | 'tag' | 'accountType', q: string) 
 export function useInvalidateData() {
   const client = useQueryClient();
   return () => client.invalidateQueries({ queryKey: keys.data });
+}
+
+/** Data derived from transactions; a transaction write leaves accounts, categories and budgets alone. */
+const TRANSACTION_DERIVED = new Set([
+  'calendar',
+  'transactions',
+  'budgetStatus',
+  'statistics',
+  'balances',
+  'search',
+  'suggestions',
+]);
+
+/** Call after creating, editing or deleting a transaction. */
+export function useInvalidateTransactions() {
+  const client = useQueryClient();
+  return () =>
+    client.invalidateQueries({
+      predicate: (q) => q.queryKey[0] === 'data' && TRANSACTION_DERIVED.has(String(q.queryKey[1])),
+    });
 }

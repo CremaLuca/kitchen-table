@@ -16,11 +16,13 @@
     "openapi:check": "tsx scripts/openapi.ts --check",
     "e2e": "pnpm --filter @kitchen-table/web build && playwright test",
     "db:generate": "pnpm --filter @kitchen-table/server run db:generate",
+    "db:drift": "pnpm --filter @kitchen-table/server run db:drift",
     "db:migrate": "pnpm --filter @kitchen-table/server run db:migrate",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run openapi:check",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run openapi:check && pnpm run db:drift",
     "hooks:install": "git config core.hooksPath scripts/hooks"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.64.1",
     "@types/node": "^26.6.5",

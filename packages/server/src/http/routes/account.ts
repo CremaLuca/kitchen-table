@@ -3,6 +3,7 @@ import type { AppDeps } from '../../context';
 import { assertAdmin } from '../../authz';
 import { TooManyRequestsError, UnauthorizedError, ValidationError } from '../../errors';
 import { createApiKey, listApiKeys, revokeApiKey } from '../../services/apikeys';
+import { sendInviteMail, sendResetMail } from '../../services/mail';
 import {
   getDefaultSettings,
   getUserSettings,
@@ -67,6 +68,7 @@ const InviteSchema = z
 const CreatedInviteSchema = InviteSchema.extend({
   token: z.string().openapi({ description: 'Shown once; share the url with the invitee' }),
   url: z.string(),
+  emailed: z.boolean().openapi({ description: 'True when the link was sent to the invite email' }),
 }).openapi('CreatedInvite');
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -78,6 +80,7 @@ const CreatedPasswordResetSchema = z
     expiresAt: Instant,
     token: z.string().openapi({ description: 'Shown once; share the url with the user' }),
     url: z.string(),
+    emailed: z.boolean().openapi({ description: 'True when the link was sent to the user email' }),
   })
   .openapi('CreatedPasswordReset');
 
@@ -522,6 +525,12 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
       const actor = c.get('actor');
       assertAdmin(actor);
       const { invite, token, url } = await createInvite(deps, actor.userId, c.req.valid('json'));
+      const emailed = await sendInviteMail(deps, {
+        to: invite.email,
+        url,
+        expiresAt: invite.expiresAt,
+        invitedBy: actor.userId,
+      });
       return c.json(
         {
           id: invite.id,
@@ -531,6 +540,7 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
           createdAt: invite.createdAt.toISOString(),
           token,
           url,
+          emailed,
         },
         201,
       );
@@ -603,14 +613,23 @@ export function registerAccountRoutes(app: App, deps: AppDeps): void {
     }),
     async (c) => {
       const body = c.req.valid('json') as { expiresInHours?: number } | undefined;
-      const { info, token, url } = await createPasswordReset(
+      const userId = c.req.valid('param').id;
+      const { info, email, token, url } = await createPasswordReset(
         deps,
         c.get('actor'),
-        c.req.valid('param').id,
+        userId,
         body?.expiresInHours,
       );
+      const emailed = await sendResetMail(deps, { userId, to: email, name: info.name, url });
       return c.json(
-        { username: info.username, name: info.name, expiresAt: info.expiresAt.toISOString(), token, url },
+        {
+          username: info.username,
+          name: info.name,
+          expiresAt: info.expiresAt.toISOString(),
+          token,
+          url,
+          emailed,
+        },
         201,
       );
     },

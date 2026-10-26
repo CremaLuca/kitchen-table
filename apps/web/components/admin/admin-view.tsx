@@ -39,7 +39,11 @@ function UsersSection() {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [language, setLanguage] = useState<'en' | 'it'>('en');
-  const [resetLink, setResetLink] = useState<{ name: string; url: string } | null>(null);
+  const [resetLink, setResetLink] = useState<{
+    name: string;
+    url: string;
+    emailed: boolean;
+  } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const { data: me } = useMe();
 
@@ -51,7 +55,7 @@ function UsersSection() {
           body: {},
         }),
       ),
-    onSuccess: (r) => setResetLink({ name: r.name, url: r.url }),
+    onSuccess: (r) => setResetLink({ name: r.name, url: r.url, emailed: r.emailed }),
   });
 
   const remove = useMutation({
@@ -99,6 +103,7 @@ function UsersSection() {
         <div role="status" className="rounded-md bg-muted p-3 text-sm">
           <p className="mb-1">{t('resetShownOnce', { name: resetLink.name })}</p>
           <code className="break-all">{resetLink.url}</code>
+          {resetLink.emailed && <p className="mt-1 text-xs">{t('emailSent')}</p>}
         </div>
       )}
       <ul className="text-sm">
@@ -196,7 +201,7 @@ function InvitesSection() {
   const client = useQueryClient();
   const [hours, setHours] = useState('72');
   const [email, setEmail] = useState('');
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ url: string; emailed: boolean } | null>(null);
 
   const invites = useQuery({
     queryKey: keys.adminInvites,
@@ -215,7 +220,7 @@ function InvitesSection() {
         }),
       ),
     onSuccess: async (invite) => {
-      setCreated(invite.url);
+      setCreated({ url: invite.url, emailed: invite.emailed });
       setEmail('');
       await refresh();
     },
@@ -237,7 +242,8 @@ function InvitesSection() {
       {created && (
         <div role="status" className="rounded-md bg-muted p-3 text-sm">
           <p className="mb-1">{t('inviteShownOnce')}</p>
-          <code className="break-all">{created}</code>
+          <code className="break-all">{created.url}</code>
+          {created.emailed && <p className="mt-1 text-xs">{t('emailSent')}</p>}
         </div>
       )}
       <ul className="text-sm">

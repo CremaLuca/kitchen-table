@@ -213,7 +213,7 @@ function InvitesSection({ groupId }: { groupId: string }) {
   const [role, setRole] = useState<Assignable>('viewer');
   const [email, setEmail] = useState('');
   const [hours, setHours] = useState('72');
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ url: string; emailed: boolean } | null>(null);
 
   const refresh = () => client.invalidateQueries({ queryKey: keys.groupInvites(groupId) });
 
@@ -230,7 +230,7 @@ function InvitesSection({ groupId }: { groupId: string }) {
         }),
       ),
     onSuccess: async (invite) => {
-      setCreated(invite.url);
+      setCreated({ url: invite.url, emailed: invite.emailed });
       setEmail('');
       await refresh();
     },
@@ -256,7 +256,8 @@ function InvitesSection({ groupId }: { groupId: string }) {
       {created && (
         <div role="status" className="rounded-md bg-muted p-3 text-sm">
           <p className="mb-1">{t('inviteShownOnce')}</p>
-          <code className="break-all">{created}</code>
+          <code className="break-all">{created.url}</code>
+          {created.emailed && <p className="mt-1 text-xs">{t('emailSent')}</p>}
         </div>
       )}
       <ul className="text-sm">

@@ -18,6 +18,7 @@ import { cn } from '../lib/utils';
 import { CurrencySelect, Money, useCurrencyPrecision } from './money';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { QueryError } from './query-error';
 
 const PALETTE = [
   '#2563eb',
@@ -68,7 +69,7 @@ function Loaded({
   const [range, setRange] = useState<DateRange>(() =>
     presetRange('thisMonth', today, firstWeekday),
   );
-  const { data } = useStatistics(currency, range.from, range.to);
+  const { data, error, refetch } = useStatistics(currency, range.from, range.to);
 
   const pick = (p: RangePreset) => {
     setPreset(p);
@@ -123,6 +124,7 @@ function Loaded({
           </Button>
         ))}
       </div>
+      {error && <QueryError error={error} onRetry={() => void refetch()} />}
       {data && (
         <div className="grid gap-6 md:grid-cols-2">
           <CategoryPie
@@ -188,12 +190,13 @@ function CategoryPie({
         <>
           <div className="h-56" aria-hidden>
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
+              <PieChart accessibilityLayer={false}>
                 <Pie
                   data={slices}
                   dataKey="value"
                   nameKey="name"
                   innerRadius="50%"
+                  rootTabIndex={-1}
                   isAnimationActive={false}
                 >
                   {slices.map((s) => (

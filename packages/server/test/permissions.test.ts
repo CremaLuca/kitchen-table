@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildOpenApiDocument } from '../src';
 import { can, visibleOwners, type Actor } from '../src/authz';
+import { notifications, pushSubscriptions } from '../src/db/schema';
 import { startTestApp, type Client, type Reply, type TestApp } from './harness';
 
 type Spec = { paths: Record<string, Record<string, { security?: unknown[] }>> };
@@ -347,6 +349,61 @@ const crossUser: Record<string, () => Promise<void>> = {
     const r = await bob.post('/api/v1/users/lookup', { query: 'alice' });
     expect(r.status).toBe(200);
     expect(Object.keys(r.body).sort()).toEqual(['id', 'name', 'username']);
+  },
+  'GET /api/v1/push/config': async () =>
+    expect((await bob.get('/api/v1/push/config')).body).toEqual({
+      enabled: false,
+      publicKey: null,
+    }),
+  'PUT /api/v1/push/subscriptions': async () => {
+    const r = await bob.put('/api/v1/push/subscriptions', {
+      endpoint: 'https://push.example/bob',
+      keys: { p256dh: 'k', auth: 'a' },
+    });
+    expect(r.status).toBe(204);
+  },
+  // Removal is scoped to the caller, so alice's endpoint stays registered.
+  'DELETE /api/v1/push/subscriptions': async () => {
+    await alice.put('/api/v1/push/subscriptions', {
+      endpoint: 'https://push.example/alice',
+      keys: { p256dh: 'k', auth: 'a' },
+    });
+    await bob.delete('/api/v1/push/subscriptions?endpoint=https%3A%2F%2Fpush.example%2Falice');
+    const rows = await t.rt.deps.db.select().from(pushSubscriptions);
+    expect(rows.filter((s) => s.userId === alice.userId)).toHaveLength(1);
+  },
+  'GET /api/v1/notifications': async () => noLeak(await bob.get('/api/v1/notifications')),
+  'POST /api/v1/notifications/read': async () => {
+    const [mine] = await t.rt.deps.db
+      .insert(notifications)
+      .values({ userId: alice.userId!, type: 'group_invite', payload: {} })
+      .returning();
+    expect((await bob.post('/api/v1/notifications/read')).status).toBe(204);
+    const [after] = await t.rt.deps.db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.id, mine!.id));
+    expect(after!.readAt).toBeNull();
+  },
+  'POST /api/v1/sync/transactions': async () => {
+    const r = await bob.post('/api/v1/sync/transactions', {
+      operations: [
+        {
+          id: fx.tx,
+          clientUpdatedAt: '2026-10-25T12:00:00Z',
+          transaction: {
+            type: 'expense',
+            accountId: fx.account,
+            currency: 'EUR',
+            amount: '1',
+            occurredAt: '2026-10-02T10:00:00Z',
+          },
+        },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.results[0]).toMatchObject({ status: 'rejected', transaction: null });
+    expect((await alice.get(`/api/v1/transactions/${fx.tx}`)).body.amount).toBe('500');
   },
 };
 

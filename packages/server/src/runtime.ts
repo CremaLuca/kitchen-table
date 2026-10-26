@@ -6,6 +6,9 @@ import { connectPostgres, defaultMigrationsFolder, type DbHandle } from './db';
 import type { AppEnv } from './http/helpers';
 import { createApp } from './http/app';
 import { createLogger } from './logger';
+import { startJobs } from './jobs';
+import { createMailer, type Mailer } from './mailer';
+import { createPushSender, type PushSender } from './push';
 
 export interface Runtime {
   app: OpenAPIHono<AppEnv>;
@@ -17,7 +20,12 @@ export interface Runtime {
 export async function createRuntimeOn(
   handle: DbHandle,
   config: ReturnType<typeof loadConfig>,
-  options: { now?: () => Date; migrationsFolder?: string } = {},
+  options: {
+    now?: () => Date;
+    migrationsFolder?: string;
+    mailer?: Mailer | null;
+    push?: PushSender | null;
+  } = {},
 ): Promise<Runtime> {
   const logger = createLogger(config);
   await handle.migrate(options.migrationsFolder ?? defaultMigrationsFolder());
@@ -27,6 +35,8 @@ export async function createRuntimeOn(
     config,
     logger,
     auth,
+    mailer: options.mailer === undefined ? createMailer(config) : options.mailer,
+    push: options.push === undefined ? createPushSender(config) : options.push,
     now: options.now ?? (() => new Date()),
   };
   await bootstrap(deps);
@@ -37,7 +47,15 @@ export async function createRuntime(
   env: Record<string, string | undefined> = process.env,
 ): Promise<Runtime> {
   const config = loadConfig(env);
-  return createRuntimeOn(connectPostgres(config.databaseUrl), config);
+  const rt = await createRuntimeOn(connectPostgres(config.databaseUrl), config);
+  const stopJobs = startJobs(rt.deps);
+  return {
+    ...rt,
+    close: async () => {
+      stopJobs();
+      await rt.close();
+    },
+  };
 }
 
 const KEY = Symbol.for('kitchen-table.runtime');

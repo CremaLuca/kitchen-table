@@ -1,11 +1,12 @@
 'use client';
 
+import { Clock } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useAccounts, useCategories, useSettings } from '../lib/queries';
-import type { Transaction } from '../lib/types';
+import type { PendingTransaction } from '../lib/pending';
 import { Money } from './money';
 
-function AmountCell({ tx }: { tx: Transaction }) {
+function AmountCell({ tx }: { tx: PendingTransaction }) {
   const amount = BigInt(tx.amount);
   switch (tx.type) {
     case 'expense':
@@ -34,8 +35,8 @@ export function TransactionRow({
   onSelect,
   showDate = false,
 }: {
-  tx: Transaction;
-  onSelect: (tx: Transaction) => void;
+  tx: PendingTransaction;
+  onSelect: (tx: PendingTransaction) => void;
   showDate?: boolean;
 }) {
   const t = useTranslations('transaction');
@@ -83,6 +84,16 @@ export function TransactionRow({
                 className="ml-1"
               >
                 ↻
+              </span>
+            )}
+            {tx.pending && (
+              <span
+                role="img"
+                aria-label={t('pending')}
+                title={t('pending')}
+                className="ml-1 inline-block align-middle text-muted-foreground"
+              >
+                <Clock className="size-3" aria-hidden />
               </span>
             )}
           </span>

@@ -12,6 +12,8 @@ import {
   setMemberRole,
 } from '../../services/groups';
 import { listOwners, lookupUser } from '../../services/owners';
+import { sendInviteMail } from '../../services/mail';
+import { notifyGroupInvite } from '../../services/notifications';
 import {
   createGroupInvite,
   joinWithInvite,
@@ -60,6 +62,7 @@ const GroupInviteSchema = z
 const CreatedGroupInviteSchema = GroupInviteSchema.extend({
   token: z.string().openapi({ description: 'Shown once; share the url with the invitee' }),
   url: z.string(),
+  emailed: z.boolean().openapi({ description: 'True when the link was sent to the invite email' }),
 }).openapi('CreatedGroupInvite');
 
 const OwnerSchema = z
@@ -342,8 +345,21 @@ export function registerGroups(app: App, deps: AppDeps): void {
       assertAdminOfGroup(actor, id);
       const { role, ...rest } = c.req.valid('json');
       const created = await createGroupInvite(deps, actor.userId, { id, role }, rest);
+      const emailed = await sendInviteMail(deps, {
+        to: created.invite.email,
+        url: created.url,
+        expiresAt: created.invite.expiresAt,
+        invitedBy: actor.userId,
+        groupId: id,
+      });
+      await notifyGroupInvite(deps, {
+        email: created.invite.email,
+        inviterId: actor.userId,
+        groupId: id,
+        url: created.url,
+      });
       return c.json(
-        { ...serializeInvite(created.invite), token: created.token, url: created.url },
+        { ...serializeInvite(created.invite), token: created.token, url: created.url, emailed },
         201,
       );
     },

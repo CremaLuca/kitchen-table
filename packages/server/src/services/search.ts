@@ -9,10 +9,12 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Actor } from '../authz';
 import { DEFAULT_LIMIT, MAX_LIMIT } from '../concurrency';
 import type { ServiceContext } from '../context';
+import { user } from '../db/auth-schema';
 import {
   accounts,
   categories,
   currencies,
+  groups,
   transactionTags,
   tags,
   transactions,
@@ -75,6 +77,12 @@ function termToSql(term: SearchTerm, timezone: string): SQL {
           return tagMatches(p);
         case 'account':
           return or(ilike(accounts.name, p), ilike(dst.name, p))!;
+        case 'owner':
+          // Owner of the account: a group name, or the username/name of a user.
+          return sql`((${accounts.ownerType} = 'group' and exists (select 1 from ${groups} g
+            where g.id::text = ${accounts.ownerId} and g.name ilike ${p}))
+            or (${accounts.ownerType} = 'user' and exists (select 1 from ${user} u
+            where u.id = ${accounts.ownerId} and (u.username ilike ${p} or u.name ilike ${p}))))`;
         case 'category':
           return or(ilike(categories.name, p), ilike(parentCategory.name, p))!;
         case 'currency': {

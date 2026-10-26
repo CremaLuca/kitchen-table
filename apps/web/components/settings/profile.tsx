@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { api, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
+import { lowContrastThemes } from '../../lib/contrast';
 import { keys, useSettings } from '../../lib/queries';
 import type { Settings } from '../../lib/types';
 import { Button } from '../ui/button';
@@ -23,6 +24,17 @@ export function Section({ title, children }: { title: string; children: ReactNod
 const VIEWS = ['calendar', 'budget', 'statistics', 'accounts'] as const;
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const;
 type Draft = Omit<Settings, 'updatedAt'>;
+
+function ContrastWarning({ color }: { color: string }) {
+  const t = useTranslations('settings');
+  const themes = lowContrastThemes(color);
+  if (themes.length === 0) return null;
+  return (
+    <p role="note" className="text-xs text-amber-600 dark:text-amber-400">
+      {t('lowContrast', { themes: themes.map((x) => t(`theme.${x}`)).join(', ') })}
+    </p>
+  );
+}
 
 /** Fields shared by the profile and the admin "defaults for new users" forms. */
 export function SettingsFields({
@@ -81,6 +93,7 @@ export function SettingsFields({
             onChange={(e) => set('earningColor', e.target.value)}
             className="p-1"
           />
+          <ContrastWarning color={draft.earningColor} />
         </Field>
         <Field label={t('expenseColor')}>
           <Input
@@ -89,6 +102,7 @@ export function SettingsFields({
             onChange={(e) => set('expenseColor', e.target.value)}
             className="p-1"
           />
+          <ContrastWarning color={draft.expenseColor} />
         </Field>
       </div>
       <Field label={t('defaultView')}>

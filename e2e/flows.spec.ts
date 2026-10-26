@@ -181,13 +181,13 @@ test('accounts: balances, net worth and balance adjustment', async ({ page }) =>
 
 test('search with keywords', async ({ page }) => {
   await open(page);
-  const search = page.getByRole('searchbox', { name: 'Search' });
+  const search = page.getByRole('combobox', { name: 'Search' });
   await search.focus();
-  await expect(page.getByRole('option', { name: 'amount:' })).toBeVisible();
-  await page.getByRole('option', { name: 'name:' }).click();
+  await expect(page.getByRole('option', { name: '_amount:' })).toBeVisible();
+  await page.getByRole('option', { name: '_name:' }).click();
   await page.keyboard.type('Weekly');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/search\?q=name%3AWeekly/);
+  await expect(page).toHaveURL(/\/search\?q=_name%3AWeekly/);
   await expect(page.getByText('Weekly shop')).toBeVisible();
   await expect(page.getByText('Salary')).toHaveCount(0);
 });
@@ -210,4 +210,60 @@ test('invite link: admin creates it, a new user joins', async ({ page, browser }
   await goTo(guest, 'Accounts');
   await expect(guest.getByText('No accounts yet.')).toBeVisible();
   await guest.context().close();
+});
+
+test('repeating transaction: edit one occurrence, skip another', async ({ page }) => {
+  await open(page);
+  const dialog = await openAdd(page);
+  await field(dialog, 'Amount').fill('9');
+  await field(dialog, 'Name').fill('Gym');
+  await select(dialog, 'Repeat').selectOption('daily');
+  await save(dialog);
+
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const q = `_name: Gym _date: ${day(-1)}..${day(5)}`;
+  await page.goto(`/search?q=${encodeURIComponent(q)}`);
+  const rows = page.getByRole('listitem').filter({ hasText: 'Gym' });
+  await expect(rows.nth(3)).toBeVisible();
+  const total = await rows.count();
+
+  await rows.nth(1).click();
+  const edit = sheet(page, 'Edit transaction');
+  await field(edit, 'Amount').fill('12');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await edit.getByRole('button', { name: 'Only this one' }).click();
+  await expect(edit).toBeHidden();
+  await expect(rows.filter({ hasText: '12.00 EUR' })).toHaveCount(1);
+  await expect(rows).toHaveCount(total);
+
+  await rows.nth(2).click();
+  const del = sheet(page, 'Edit transaction');
+  await del.getByRole('button', { name: 'Delete' }).click();
+  await del.getByRole('button', { name: 'Skip this one' }).click();
+  await expect(del).toBeHidden();
+  await expect(rows).toHaveCount(total - 1);
+  await expect(rows.filter({ hasText: '12.00 EUR' })).toHaveCount(1);
+});
+
+test('offline: a transaction is queued on the device and synced when back online', async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  await page.waitForLoadState('networkidle');
+  await page.evaluate('navigator.serviceWorker.ready.then(() => true)');
+  await context.setOffline(true);
+
+  const dialog = await openAdd(page);
+  await field(dialog, 'Amount').fill('3.20');
+  await field(dialog, 'Name').fill('Offline coffee');
+  await save(dialog);
+  await expect(page.getByText(/Saved on this device/)).toBeVisible();
+  await expect(page.getByText(/You are offline/)).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(page.getByText('Offline changes synced.')).toBeVisible();
+  await page.goto(`/search?q=${encodeURIComponent('_name: Offline coffee')}`);
+  await expect(page.getByText('Offline coffee')).toBeVisible();
 });

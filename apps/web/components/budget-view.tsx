@@ -11,6 +11,7 @@ import { BudgetEditor } from './budget-editor';
 import { Money } from './money';
 import { OwnerSelect, useOwnerChoice } from './owner-select';
 import { Button } from './ui/button';
+import { QueryError } from './query-error';
 
 type Row = BudgetStatus['rows'][number];
 
@@ -40,13 +41,13 @@ function Loaded({ owner, switcher }: { owner: Owner; switcher: ReactNode }) {
   );
   const categories = useCategories().data ?? [];
   const [editing, setEditing] = useState(false);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const nameOf = (id: string | null) =>
     id === null ? t('total') : (categories.find((c) => c.id === id)?.name ?? '');
 
   const toggle = (key: string) =>
-    setCollapsed((prev) => {
+    setExpanded((prev) => {
       const next = new Set(prev);
       if (!next.delete(key)) next.add(key);
       return next;
@@ -81,6 +82,15 @@ function Loaded({ owner, switcher }: { owner: Owner; switcher: ReactNode }) {
       </div>
 
       {budget.data === null && <p className="text-sm text-muted-foreground">{t('none')}</p>}
+      {(budget.error ?? status.error) && (
+        <QueryError
+          error={budget.error ?? status.error}
+          onRetry={() => {
+            void budget.refetch();
+            void status.refetch();
+          }}
+        />
+      )}
 
       {currencies.map((currency) => {
         const own = rows.filter((r) => r.currency === currency);
@@ -93,7 +103,7 @@ function Loaded({ owner, switcher }: { owner: Owner; switcher: ReactNode }) {
                 (r) => row.categoryId !== null && r.parentId === row.categoryId,
               );
               const key = `${row.categoryId}|${currency}`;
-              const open = !collapsed.has(key);
+              const open = expanded.has(key);
               return (
                 <div key={key} className="flex flex-col gap-2">
                   <BudgetRow

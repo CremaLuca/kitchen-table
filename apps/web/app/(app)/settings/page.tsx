@@ -9,6 +9,7 @@ import {
 import { ApiKeysSection } from '../../../components/settings/api-keys';
 import { CategoriesSection } from '../../../components/settings/categories';
 import { CurrenciesSection } from '../../../components/settings/currencies';
+import { NotificationsSection } from '../../../components/settings/notifications';
 import { ProfileSection } from '../../../components/settings/profile';
 import { SharingSection } from '../../../components/settings/sharing';
 
@@ -22,6 +23,7 @@ export default function SettingsPage() {
       <CategoriesSection />
       <CurrenciesSection />
       <SharingSection />
+      <NotificationsSection />
       <ApiKeysSection />
       <ExportSection />
       <SessionSection />

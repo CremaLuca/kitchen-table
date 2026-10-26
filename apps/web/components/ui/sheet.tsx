@@ -1,6 +1,6 @@
 'use client';
 
-import { X } from 'lucide-react';
+import { ChevronLeft, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Dialog } from 'radix-ui';
 import type { ReactNode } from 'react';
@@ -10,11 +10,13 @@ interface SheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** Shows a back arrow in the header when set. */
+  onBack?: () => void;
   children: ReactNode;
 }
 
 /** Bottom sheet on phones, centered dialog from the `md` breakpoint up. */
-export function Sheet({ open, onOpenChange, title, children }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, onBack, children }: SheetProps) {
   const t = useTranslations('common');
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -29,7 +31,19 @@ export function Sheet({ open, onOpenChange, title, children }: SheetProps) {
           )}
         >
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
+            <div className="flex min-w-0 items-center gap-1">
+              {onBack && (
+                <button
+                  type="button"
+                  aria-label={t('back')}
+                  onClick={onBack}
+                  className="rounded-md p-1 hover:bg-muted"
+                >
+                  <ChevronLeft className="size-5" />
+                </button>
+              )}
+              <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
+            </div>
             <Dialog.Close aria-label={t('close')} className="rounded-md p-1 hover:bg-muted">
               <X className="size-5" />
             </Dialog.Close>

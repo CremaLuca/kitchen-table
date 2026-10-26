@@ -1,5 +1,6 @@
 import { monthGrid, type Weekday } from '@kitchen-table/domain';
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { CalendarView } from '../components/calendar-view';
 import { monthOf, shiftMonth, weekdayOrder } from '../lib/calendar';
@@ -20,7 +21,7 @@ function fixture(month: string, firstWeekday: Weekday, today: string): Calendar 
         isToday: c.date === today,
         earnings: c.date === '2026-10-05' ? [{ currency: 'EUR', amount: '150000' }] : [],
         expenses: c.date === '2026-10-05' ? [{ currency: 'EUR', amount: '2550' }] : [],
-        net: [],
+        net: c.date === '2026-10-05' ? [{ currency: 'EUR', amount: '147450' }] : [],
       })),
     ),
     totals: {
@@ -94,5 +95,42 @@ describe('CalendarView', () => {
     expect(within(totals).getByText('EUR')).toBeInTheDocument();
     expect(totals).toHaveTextContent('1,500.00 EUR');
     expect(totals).toHaveTextContent('1,474.50 EUR');
+  });
+
+  it('shows the signed net row only on days with earnings and expenses', () => {
+    show(1);
+    expect(document.querySelector('[data-date="2026-10-05"] [data-net]')).toHaveTextContent(
+      '+1.5K',
+    );
+    expect(document.querySelectorAll('[data-net]')).toHaveLength(1);
+  });
+
+  it('labels the first of a month with its number and inverts the header of today', () => {
+    show(1);
+    const number = (date: string) =>
+      document.querySelector(`[data-date="${date}"] [data-testid="day-number"]`)!;
+    expect(number('2026-10-01')).toHaveTextContent('1.10');
+    expect(number('2026-10-02')).toHaveTextContent(/^2$/);
+    expect(number('2026-10-26').className).toContain('bg-foreground');
+    expect(number('2026-10-25').className).not.toContain('bg-foreground');
+  });
+
+  it('gives every cell a full-date label', () => {
+    show(1);
+    expect(document.querySelector('[data-date="2026-10-02"]')).toHaveAccessibleName(
+      /Friday, October 2, 2026/,
+    );
+  });
+
+  it('moves focus with the arrow keys', async () => {
+    show(1);
+    const user = userEvent.setup();
+    document.querySelector<HTMLElement>('[data-date="2026-10-26"]')!.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toHaveAttribute('data-date', '2026-10-27');
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toHaveAttribute('data-date', '2026-11-03');
+    await user.keyboard('{ArrowLeft}{ArrowUp}');
+    expect(document.activeElement).toHaveAttribute('data-date', '2026-10-26');
   });
 });

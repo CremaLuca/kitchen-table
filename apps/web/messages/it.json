@@ -5,6 +5,8 @@
     "save": "Salva",
     "cancel": "Annulla",
     "close": "Chiudi",
+    "back": "Indietro",
+    "retry": "Riprova",
     "delete": "Elimina"
   },
   "nav": {
@@ -29,7 +31,7 @@
     "label": "Cerca",
     "placeholder": "Cerca transazioni",
     "keywords": "Parole chiave di ricerca",
-    "help": "Combina le parole chiave, es. tag:cibo amount:>20 date:2026-10",
+    "help": "Combina le parole chiave, es. _tag:cibo _amount:>20 _date:2026-10",
     "results": "Risultati per “{q}”",
     "empty": "Nessuna transazione trovata.",
     "more": "Carica altre",
@@ -42,7 +44,8 @@
       "category": "Nome della categoria",
       "amount": "Importo, es. >10 o 5..20",
       "date": "Data, es. 2026-10 o 2026-01-01..2026-03-31",
-      "currency": "Codice valuta"
+      "currency": "Codice valuta",
+      "owner": "Proprietario: nome utente o nome gruppo"
     }
   },
   "transaction": {
@@ -81,6 +84,7 @@
     },
     "targetBalance": "Saldo desiderato",
     "deleteConfirm": "Conferma eliminazione",
+    "pending": "In attesa di sincronizzazione",
     "repeat": {
       "label": "Ripeti",
       "none": "Non si ripete",
@@ -180,6 +184,8 @@
     "timezone": "Fuso orario",
     "firstWeekday": "Primo giorno della settimana",
     "earningColor": "Colore delle entrate",
+    "lowContrast": "Contrasto basso su: {themes}. Il testo potrebbe essere difficile da leggere.",
+    "theme": { "light": "tema chiaro", "dark": "tema scuro" },
     "expenseColor": "Colore delle spese",
     "defaultView": "Pagina iniziale",
     "saved": "Salvato.",
@@ -193,6 +199,8 @@
     "export": "Esporta",
     "exportHint": "Scarica in un file CSV le transazioni dei proprietari selezionati nel filtro (tutti di default).",
     "exportCsv": "Esporta CSV",
+    "exportFrom": "Dal (facoltativo)",
+    "exportTo": "Al (facoltativo)",
     "apiKeys": "Chiavi API",
     "keyShownOnce": "Copia subito la chiave, viene mostrata una sola volta:",
     "revoke": "Revoca",
@@ -233,6 +241,7 @@
     "resetPassword": "Reimposta password",
     "resetPasswordOf": "Reimposta la password di {name}",
     "resetShownOnce": "Consegna ora a {name} questo link monouso, viene mostrato una sola volta:",
+    "emailSent": "Il link è stato inviato anche via email.",
     "deleteUserOf": "Elimina {name}",
     "deleteWarning": "Elimina i suoi dati personali. I dati dei gruppi restano.",
     "deleteConfirm": "Conferma eliminazione",
@@ -315,6 +324,7 @@
     "inviteHours": "Validità (ore)",
     "createInvite": "Crea invito",
     "inviteShownOnce": "Condividi ora questo link, viene mostrato una sola volta:",
+    "emailSent": "Il link è stato inviato anche via email.",
     "used": "Usato",
     "expires": "Scade {date}",
     "revokeInvite": "Revoca invito",
@@ -337,8 +347,56 @@
     "amount": "Importo",
     "currency": "Valuta"
   },
+  "notifications": {
+    "title": "Notifiche",
+    "notConfigured": "Le notifiche push non sono configurate su questo server. I nuovi eventi compaiono comunque nell'elenco qui sotto.",
+    "unsupported": "Questo browser o questa connessione non può ricevere notifiche push (serve HTTPS).",
+    "on": "Le notifiche push sono attive su questo dispositivo.",
+    "off": "Le notifiche push sono disattivate su questo dispositivo.",
+    "enable": "Attiva su questo dispositivo",
+    "disable": "Disattiva su questo dispositivo",
+    "denied": "Il browser ha bloccato le notifiche. Consentile nelle impostazioni del sito e riprova.",
+    "recent": "Recenti",
+    "markRead": "Segna tutte come lette",
+    "empty": "Ancora niente."
+  },
+  "offline": {
+    "offline": "Sei offline. Le modifiche alle transazioni vengono salvate su questo dispositivo ({count} in attesa).",
+    "syncing": "Sincronizzazione di {count} modifiche offline…",
+    "queued": "Salvato su questo dispositivo. Verrà sincronizzato al ritorno online.",
+    "synced": "Modifiche offline sincronizzate.",
+    "superseded": "Alcune modifiche non sono state applicate perché esiste una modifica più recente a una transazione condivisa.",
+    "conflicts": "Alcune transazioni sono state modificate altrove nel frattempo; la tua modifica offline non è stata applicata.",
+    "rejected": "Alcune modifiche offline non hanno potuto essere applicate."
+  },
   "errors": {
     "conflict": "È stato modificato altrove. Dati aggiornati, riprova.",
-    "generic": "Qualcosa è andato storto."
+    "generic": "Qualcosa è andato storto.",
+    "loadFailed": "Impossibile caricare questa pagina.",
+    "codes": {
+      "unauthorized": "Accedi di nuovo.",
+      "forbidden": "Non hai il permesso di farlo.",
+      "not_found": "Non trovato.",
+      "too_many_requests": "Troppi tentativi. Riprova tra poco.",
+      "invalid_password": "La password attuale è errata.",
+      "unknown_currency": "Valuta sconosciuta.",
+      "invalid_budget": "Il budget non è valido.",
+      "category_kind_immutable": "Una categoria non può cambiare tipo.",
+      "invalid_parent": "Questa categoria padre non è consentita.",
+      "category_has_children": "Elimina prima le sue sotto-categorie.",
+      "category_in_use": "Una categoria con transazioni non può essere eliminata.",
+      "invalid_currency_code": "Il codice deve avere 2-10 caratteri: A-Z, 0-9, _.",
+      "currency_in_use": "Questa valuta è usata da conti o transazioni.",
+      "admin_cannot_leave": "L'amministratore può solo eliminare il gruppo.",
+      "invalid_query": "La ricerca non è valida.",
+      "adjustment_not_repeatable": "Le rettifiche di saldo non possono ripetersi.",
+      "invalid_interval": "L'intervallo di ripetizione deve essere un numero positivo.",
+      "invalid_timezone": "Fuso orario sconosciuto.",
+      "invalid_share": "Questa condivisione non è valida.",
+      "username_taken": "Questo nome utente è già in uso.",
+      "email_taken": "Questa email è già in uso.",
+      "invalid_username": "Nome utente: 3-30 lettere, cifre, \"_\" o \".\".",
+      "cannot_delete_self": "Non puoi eliminare te stesso."
+    }
   }
 }

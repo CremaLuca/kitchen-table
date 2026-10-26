@@ -200,30 +200,35 @@ describe('search', () => {
   });
 
   it('supports every keyword', async () => {
-    expect(await searchIds('note: friends')).toEqual([ids.pizza]);
-    expect(await searchIds('name: salary')).toEqual([ids.salary]);
-    expect(await searchIds('tag: food')).toEqual([ids.grocery]);
-    expect(await searchIds('category: food')).toEqual(
+    expect(await searchIds('_note: friends')).toEqual([ids.pizza]);
+    expect(await searchIds('_name: salary')).toEqual([ids.salary]);
+    expect(await searchIds('_tag: food')).toEqual([ids.grocery]);
+    expect(await searchIds('_category: food')).toEqual(
       expect.arrayContaining([ids.grocery, ids.pizza]),
     );
-    expect(await searchIds('type: earning')).toEqual([ids.salary]);
-    expect(await searchIds('pizza type: earning')).toEqual([]);
-    expect(await searchIds('pizza type: expense')).toEqual([ids.pizza]);
-    expect(await searchIds('account: main type: earning')).toEqual([ids.salary]);
-    expect(await searchIds('currency: usd')).toEqual([ids.conv]);
-    expect(await searchIds('date: 2026-10-12')).toEqual([ids.pizza]);
-    expect(await searchIds('date: 2026-10-10..2026-10-12 type: expense')).toEqual([
+    expect(await searchIds('_type: earning')).toEqual([ids.salary]);
+    expect(await searchIds('pizza _type: earning')).toEqual([]);
+    expect(await searchIds('pizza _type: expense')).toEqual([ids.pizza]);
+    expect(await searchIds('_account: main _type: earning')).toEqual([ids.salary]);
+    expect(await searchIds('_currency: usd')).toEqual([ids.conv]);
+    expect(await searchIds('_date: 2026-10-12')).toEqual([ids.pizza]);
+    expect(await searchIds('_date: 2026-10-10..2026-10-12 _type: expense')).toEqual([
       ids.pizza,
       ids.grocery,
     ]);
   });
 
+  it('filters by owner name', async () => {
+    expect(await searchIds('pizza _owner: nobody-here')).toEqual([]);
+    expect(await searchIds('pizza _owner: bob')).toEqual([ids.pizza]);
+  });
+
   it('compares amounts in major units across precisions', async () => {
-    const hits = await searchIds('amount: >=150 type: expense');
+    const hits = await searchIds('_amount: >=150 _type: expense');
     expect(hits).toEqual(expect.arrayContaining([ids.grocery, ids.pizza, ids.future]));
     expect(hits).not.toContain(ids.secret);
-    expect(await searchIds('amount: 70')).toEqual([ids.salary]);
-    expect(await searchIds('amount: 150..155')).toEqual([ids.grocery]);
+    expect(await searchIds('_amount: 70')).toEqual([ids.salary]);
+    expect(await searchIds('_amount: 150..155')).toEqual([ids.grocery]);
   });
 
   it('never matches hidden accounts and treats LIKE wildcards literally', async () => {
@@ -233,7 +238,7 @@ describe('search', () => {
   });
 
   it('reports invalid queries and paginates', async () => {
-    const bad = await bob.get('/api/v1/search?q=type%3A%20nope');
+    const bad = await bob.get('/api/v1/search?q=_type%3A%20nope');
     expect(bad.status).toBe(422);
     expect(bad.body).toMatchObject({
       code: 'invalid_query',

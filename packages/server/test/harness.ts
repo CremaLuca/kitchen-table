@@ -14,6 +14,8 @@ import {
   type Runtime,
 } from '../src';
 import { createUser } from '../src/services/users';
+import type { Mailer } from '../src/mailer';
+import type { PushSender } from '../src/push';
 import { createApiKey } from '../src/services/apikeys';
 
 /** A fresh, migrated-on-demand database: real Postgres if available, else PGlite. */
@@ -103,11 +105,14 @@ export interface TestApp {
 export async function startTestApp(
   startAt = new Date('2026-10-25T12:00:00Z'),
   env: Record<string, string> = {},
+  options: { mailer?: Mailer | null; push?: PushSender | null } = {},
 ): Promise<TestApp> {
   const handle = await createTestHandle();
   const clock = { now: startAt };
   const rt = await createRuntimeOn(handle, loadConfig({ ...testEnv(), ...env }), {
     now: () => clock.now,
+    mailer: options.mailer ?? null,
+    push: options.push ?? null,
   });
 
   const clientFor = async (userId: string) => {

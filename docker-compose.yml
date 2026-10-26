@@ -37,12 +37,18 @@ services:
       # At least 32 random characters, e.g. `openssl rand -base64 32`.
       BETTER_AUTH_SECRET: change-me-to-a-long-random-secret-value
       # AUTH_BASE_URL: http://localhost:3000   # defaults to PUBLIC_URL
-      # Optional SMTP (invite links are always shown in the admin response as well).
+      # Optional SMTP. When set, invite links (that carry an email) and password reset links are
+      # also emailed; without it, or if sending fails, the links are only shown to the sender.
+      # Port 465 uses implicit TLS, other ports use STARTTLS when the server offers it.
       # SMTP_HOST: smtp.example.com
       # SMTP_PORT: 587
       # SMTP_USER: user
       # SMTP_PASSWORD: secret
       # SMTP_FROM: kitchen-table@example.com
+      # Optional web push (needs HTTPS). Generate keys with `npx web-push generate-vapid-keys`.
+      # VAPID_PUBLIC_KEY: ...
+      # VAPID_PRIVATE_KEY: ...
+      # VAPID_SUBJECT: mailto:admin@example.com   # defaults to PUBLIC_URL
       # Let group invites create new accounts (default true); false = invitee needs an account.
       # GROUP_INVITE_SIGNUP: 'true'
       LOG_LEVEL: info

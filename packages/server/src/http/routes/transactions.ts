@@ -2,6 +2,7 @@ import { parseMinorUnits } from '@kitchen-table/domain';
 import { narrowActor, parseOwnerFilter } from '../../authz';
 import type { AppDeps } from '../../context';
 import { exportCsv } from '../../services/export';
+import { notifyTransactionCreated } from '../../services/notifications';
 import { searchTransactions } from '../../services/search';
 import {
   deleteTransaction,
@@ -26,7 +27,7 @@ import {
 
 const big = (v: string | undefined) => (v === undefined ? undefined : parseMinorUnits(v));
 
-function toInput(body: z.infer<typeof TransactionInputSchema>): TransactionInput {
+export function toInput(body: z.infer<typeof TransactionInputSchema>): TransactionInput {
   const common = {
     type: body.type,
     accountId: body.accountId,
@@ -117,12 +118,24 @@ export function registerTransactions(app: App, deps: AppDeps): void {
     }),
     async (c) => {
       const { owners, ...query } = c.req.valid('query');
-      const csv = await exportCsv(
-        deps,
-        narrowActor(c.get('actor'), parseOwnerFilter(owners)),
-        query,
-      );
-      return c.body(csv, 200, {
+      const chunks = exportCsv(deps, narrowActor(c.get('actor'), parseOwnerFilter(owners)), query);
+      // Pull the header first so authorization and validation errors still become JSON errors.
+      const first = await chunks.next();
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          if (!first.done) controller.enqueue(encoder.encode(first.value));
+        },
+        async pull(controller) {
+          const next = await chunks.next();
+          if (next.done) controller.close();
+          else controller.enqueue(encoder.encode(next.value));
+        },
+        async cancel() {
+          await chunks.return();
+        },
+      });
+      return c.body(body, 200, {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': 'attachment; filename="transactions.csv"',
       });
@@ -165,13 +178,14 @@ export function registerTransactions(app: App, deps: AppDeps): void {
       responses: { 200: json(TransactionSchema, 'The transaction'), ...writeErrors },
     }),
     async (c) => {
-      const { dto } = await upsertTransaction(
+      const { dto, created } = await upsertTransaction(
         deps,
         c.get('actor'),
         c.req.valid('param').id,
         toInput(c.req.valid('json')),
         c.req.valid('query').scope,
       );
+      if (created) await notifyTransactionCreated(deps, c.get('actor'), dto);
       return c.json(serializeTransaction(dto), 200);
     },
   );
@@ -210,7 +224,7 @@ export function registerTransactions(app: App, deps: AppDeps): void {
       security,
       summary: 'Search transactions of non-hidden accounts',
       description:
-        'Free text searches all fields. Keywords: name, note, tag, type, account, category, amount, date, currency, e.g. `coffee type: expense amount: >=3 date: 2026-10`.',
+        'Free text searches all fields. Keywords are prefixed with an underscore: _name, _note, _tag, _type, _account, _category, _amount, _date, _currency, _owner, e.g. `coffee _type: expense _amount: >=3 _date: 2026-10`.',
       request: { query: z.object({ q: z.string().max(500), ...OwnersQuery, ...Page }) },
       responses: { 200: json(TransactionPageSchema, 'A page of matches'), ...writeErrors },
     }),

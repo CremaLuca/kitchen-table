@@ -5,6 +5,8 @@
     "save": "Save",
     "cancel": "Cancel",
     "close": "Close",
+    "back": "Back",
+    "retry": "Try again",
     "delete": "Delete"
   },
   "nav": {
@@ -29,7 +31,7 @@
     "label": "Search",
     "placeholder": "Search transactions",
     "keywords": "Search keywords",
-    "help": "Combine keywords, e.g. tag:food amount:>20 date:2026-10",
+    "help": "Combine keywords, e.g. _tag:food _amount:>20 _date:2026-10",
     "results": "Results for “{q}”",
     "empty": "No transactions found.",
     "more": "Load more",
@@ -42,7 +44,8 @@
       "category": "Category name",
       "amount": "Amount, e.g. >10 or 5..20",
       "date": "Date, e.g. 2026-10 or 2026-01-01..2026-03-31",
-      "currency": "Currency code"
+      "currency": "Currency code",
+      "owner": "Owner: a username or a group name"
     }
   },
   "transaction": {
@@ -81,6 +84,7 @@
     },
     "targetBalance": "Target balance",
     "deleteConfirm": "Confirm delete",
+    "pending": "Waiting to sync",
     "repeat": {
       "label": "Repeat",
       "none": "Does not repeat",
@@ -180,6 +184,8 @@
     "timezone": "Timezone",
     "firstWeekday": "First day of the week",
     "earningColor": "Earning color",
+    "lowContrast": "Low contrast on: {themes}. The text may be hard to read.",
+    "theme": { "light": "light theme", "dark": "dark theme" },
     "expenseColor": "Expense color",
     "defaultView": "Start page",
     "saved": "Saved.",
@@ -193,6 +199,8 @@
     "export": "Export",
     "exportHint": "Download the transactions of the owners selected in the filter (everyone by default) as a CSV file.",
     "exportCsv": "Export CSV",
+    "exportFrom": "From (optional)",
+    "exportTo": "To (optional)",
     "apiKeys": "API keys",
     "keyShownOnce": "Copy the key now, it is shown only once:",
     "revoke": "Revoke",
@@ -233,6 +241,7 @@
     "resetPassword": "Reset password",
     "resetPasswordOf": "Reset password of {name}",
     "resetShownOnce": "Give this one-time link to {name} now, it is shown only once:",
+    "emailSent": "The link was also sent by email.",
     "deleteUserOf": "Delete {name}",
     "deleteWarning": "Deletes their personal data. Group data stays.",
     "deleteConfirm": "Confirm delete",
@@ -315,6 +324,7 @@
     "inviteHours": "Valid for (hours)",
     "createInvite": "Create invite",
     "inviteShownOnce": "Share this link now, it is shown only once:",
+    "emailSent": "The link was also sent by email.",
     "used": "Used",
     "expires": "Expires {date}",
     "revokeInvite": "Revoke invite",
@@ -337,8 +347,56 @@
     "amount": "Amount",
     "currency": "Currency"
   },
+  "notifications": {
+    "title": "Notifications",
+    "notConfigured": "Push notifications are not set up on this server. New events still appear in the list below.",
+    "unsupported": "This browser or connection cannot receive push notifications (they need HTTPS).",
+    "on": "Push notifications are on for this device.",
+    "off": "Push notifications are off for this device.",
+    "enable": "Turn on for this device",
+    "disable": "Turn off for this device",
+    "denied": "The browser blocked notifications. Allow them in the site settings and try again.",
+    "recent": "Recent",
+    "markRead": "Mark all as read",
+    "empty": "Nothing yet."
+  },
+  "offline": {
+    "offline": "You are offline. Changes to transactions are saved on this device ({count} waiting).",
+    "syncing": "Syncing {count} offline changes…",
+    "queued": "Saved on this device. It will sync when you are back online.",
+    "synced": "Offline changes synced.",
+    "superseded": "Some changes were not applied because a newer change to a shared transaction exists.",
+    "conflicts": "Some transactions were changed elsewhere in the meantime; your offline edit to them was not applied.",
+    "rejected": "Some offline changes could not be applied."
+  },
   "errors": {
     "conflict": "This was changed elsewhere. Latest data loaded, please retry.",
-    "generic": "Something went wrong."
+    "generic": "Something went wrong.",
+    "loadFailed": "Could not load this page.",
+    "codes": {
+      "unauthorized": "Please log in again.",
+      "forbidden": "You are not allowed to do this.",
+      "not_found": "Not found.",
+      "too_many_requests": "Too many attempts. Try again shortly.",
+      "invalid_password": "The current password is incorrect.",
+      "unknown_currency": "Unknown currency.",
+      "invalid_budget": "The budget is not valid.",
+      "category_kind_immutable": "A category cannot change kind.",
+      "invalid_parent": "This parent category is not allowed.",
+      "category_has_children": "Delete its sub-categories first.",
+      "category_in_use": "A category with transactions cannot be deleted.",
+      "invalid_currency_code": "Code must be 2-10 characters: A-Z, 0-9, _.",
+      "currency_in_use": "This currency is used by accounts or transactions.",
+      "admin_cannot_leave": "The administrator can only delete the group.",
+      "invalid_query": "The search query is not valid.",
+      "adjustment_not_repeatable": "Balance adjustments cannot repeat.",
+      "invalid_interval": "The repeat interval must be a positive number.",
+      "invalid_timezone": "Unknown timezone.",
+      "invalid_share": "This share is not valid.",
+      "username_taken": "This username is already taken.",
+      "email_taken": "This email is already in use.",
+      "invalid_username": "Username: 3-30 letters, digits, \"_\" or \".\".",
+      "cannot_delete_self": "You cannot delete yourself."
+    }
   }
 }

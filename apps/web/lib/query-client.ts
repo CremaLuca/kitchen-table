@@ -9,7 +9,11 @@ export function makeQueryClient(): QueryClient {
     queryCache: new QueryCache({ onError: (e) => handle(client, e) }),
     mutationCache: new MutationCache({ onError: (e) => handle(client, e) }),
     defaultOptions: {
+      // Offline, reads try once (the service worker may answer from its cache) and writes run so the
+      // form can queue them on the device instead of waiting for the connection.
+      mutations: { networkMode: 'always' },
       queries: {
+        networkMode: 'offlineFirst',
         staleTime: 30_000,
         // Client errors will not change on retry.
         retry: (count, e) => !(e instanceof ApiError && e.status < 500) && count < 2,

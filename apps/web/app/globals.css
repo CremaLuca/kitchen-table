@@ -8,11 +8,14 @@
   --muted: #f1f5f9;
   --muted-foreground: #64748b;
   --border: #e2e8f0;
-  --primary: #dc2626;
+  --primary: #b91c1c;
   --primary-foreground: #ffffff;
   /* Per-user colors, overridden at runtime from the user's settings. */
   --earning: #16a34a;
   --expense: #dc2626;
+  /* Text variants keep the user's hue but stay readable on the theme background. */
+  --earning-text: color-mix(in srgb, var(--earning) 75%, black);
+  --expense-text: color-mix(in srgb, var(--expense) 75%, black);
 }
 
 .dark {
@@ -21,6 +24,10 @@
   --muted: #1e293b;
   --muted-foreground: #94a3b8;
   --border: #334155;
+  --primary: #fca5a5;
+  --primary-foreground: #0b1120;
+  --earning-text: color-mix(in srgb, var(--earning) 70%, white);
+  --expense-text: color-mix(in srgb, var(--expense) 70%, white);
 }
 
 @theme inline {
@@ -31,8 +38,8 @@
   --color-border: var(--border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-earning: var(--earning);
-  --color-expense: var(--expense);
+  --color-earning: var(--earning-text);
+  --color-expense: var(--expense-text);
 }
 
 body {

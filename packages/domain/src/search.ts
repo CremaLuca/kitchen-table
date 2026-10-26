@@ -2,7 +2,8 @@ import { parseDecimal } from './money';
 import { addDays, daysInMonth, formatLocalDate, isLocalDate, type LocalDate } from './time';
 import { TRANSACTION_TYPES, type TransactionType } from './types';
 
-export type SearchTextField = 'name' | 'note' | 'tag' | 'account' | 'category' | 'currency';
+export type SearchTextField =
+  'name' | 'note' | 'tag' | 'account' | 'category' | 'currency' | 'owner';
 
 export interface AmountBound {
   /** Decimal string in major units. */
@@ -21,7 +22,7 @@ export interface SearchQuery {
   errors: string[];
 }
 
-const KEYWORDS = [
+export const SEARCH_KEYWORDS = [
   'name',
   'note',
   'tag',
@@ -31,8 +32,10 @@ const KEYWORDS = [
   'amount',
   'date',
   'currency',
-];
-const KEYWORD_RE = new RegExp(`(?:^|\\s)(${KEYWORDS.join('|')}):`, 'gi');
+  'owner',
+] as const;
+// Keywords are written with a leading underscore: `_note: text`.
+const KEYWORD_RE = new RegExp(`(?:^|\\s)_(${SEARCH_KEYWORDS.join('|')}):`, 'gi');
 
 function unquote(s: string): string {
   const t = s.trim();
@@ -117,7 +120,7 @@ function parseDateTerm(raw: string): SearchTerm | null {
 }
 
 /**
- * `a transaction type: earning` -> free text "a transaction" over all fields plus a type filter.
+ * `a transaction _type: earning` -> free text "a transaction" over all fields plus a type filter.
  * A keyword's value runs until the next keyword.
  */
 export function parseSearch(input: string): SearchQuery {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import type { LocalDate } from '@kitchen-table/domain';
@@ -8,11 +8,19 @@ import { api, newId, unwrap } from '../lib/api';
 import { syncConversion, type ConversionField, type ConversionState } from '../lib/conversion';
 import { fromZonedInput, inputForDay, todayIn, toZonedInput } from '../lib/datetime';
 import { useErrorText } from '../lib/hooks';
-import { useAccounts, useCurrencies, useInvalidateData, useSettings } from '../lib/queries';
+import { isOfflineError, queueWrite } from '../lib/offline';
+import type { PendingTransaction } from '../lib/pending';
+import { notify } from '../lib/toast';
+import {
+  keys,
+  useAccounts,
+  useCurrencies,
+  useInvalidateTransactions,
+  useSettings,
+} from '../lib/queries';
 import type {
   Frequency,
   Scope,
-  Transaction,
   TransactionInput,
   TransactionType,
 } from '../lib/types';
@@ -36,7 +44,7 @@ export interface FormDefaults {
 }
 
 interface Props {
-  transaction?: Transaction | undefined;
+  transaction?: PendingTransaction | undefined;
   defaults?: FormDefaults | undefined;
   onDone: () => void;
 }
@@ -46,7 +54,8 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const t = useTranslations('transaction');
   const tc = useTranslations('common');
   const errorText = useErrorText();
-  const invalidate = useInvalidateData();
+  const client = useQueryClient();
+  const invalidate = useInvalidateTransactions();
   const timeZone = useSettings().data?.timezone ?? 'UTC';
   const accounts = useAccounts().data ?? [];
   const currencies = useCurrencies().data ?? [];
@@ -186,7 +195,8 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
       name: name.trim() || null,
       notes: notes.trim() || null,
       tags,
-      ...(transaction ? { updatedAt: transaction.updatedAt } : {}),
+      // A transaction only queued on this device has no stored version to be based on.
+      ...(transaction && transaction.pending !== 'new' ? { updatedAt: transaction.updatedAt } : {}),
       // A rule edit only makes sense for the whole series or from here on.
       ...(repeatFrequency && type !== 'adjustment' && scope !== 'this'
         ? {
@@ -226,28 +236,63 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   };
 
   const save = useMutation({
-    mutationFn: (scope?: Scope) =>
-      unwrap(
-        api.PUT('/api/v1/transactions/{id}', {
-          params: { path: { id }, query: scope ? { scope } : {} },
-          body: buildInput(scope),
-        }),
-      ),
-    onSuccess: async () => {
-      await invalidate();
+    mutationFn: async (scope?: Scope) => {
+      const body = buildInput(scope);
+      try {
+        await unwrap(
+          api.PUT('/api/v1/transactions/{id}', {
+            params: { path: { id }, query: scope ? { scope } : {} },
+            body,
+          }),
+        );
+        return { queued: false };
+      } catch (error) {
+        // Without a connection the write waits on this device and is replayed later.
+        const userId = client.getQueryData<{ id: string }>(keys.me)?.id;
+        if (!userId || !isOfflineError(error)) throw error;
+        await queueWrite({
+          id,
+          userId,
+          clientUpdatedAt: new Date().toISOString(),
+          ...(scope ? { scope } : {}),
+          transaction: body,
+        });
+        return { queued: true };
+      }
+    },
+    onSuccess: async ({ queued }) => {
+      if (queued) notify('offline.queued');
+      else await invalidate();
       onDone();
     },
   });
 
   const remove = useMutation({
-    mutationFn: (scope?: Scope) =>
-      unwrap(
-        api.DELETE('/api/v1/transactions/{id}', {
-          params: { path: { id }, query: scope ? { scope } : {} },
-        }),
-      ),
-    onSuccess: async () => {
-      await invalidate();
+    mutationFn: async (scope?: Scope) => {
+      try {
+        await unwrap(
+          api.DELETE('/api/v1/transactions/{id}', {
+            params: { path: { id }, query: scope ? { scope } : {} },
+          }),
+        );
+        return { queued: false };
+      } catch (error) {
+        const userId = client.getQueryData<{ id: string }>(keys.me)?.id;
+        if (!userId || !transaction || !isOfflineError(error)) throw error;
+        await queueWrite({
+          id,
+          userId,
+          clientUpdatedAt: new Date().toISOString(),
+          ...(scope ? { scope } : {}),
+          delete: true,
+          ...(transaction.pending === 'new' ? {} : { baseUpdatedAt: transaction.updatedAt }),
+        });
+        return { queued: true };
+      }
+    },
+    onSuccess: async ({ queued }) => {
+      if (queued) notify('offline.queued');
+      else await invalidate();
       onDone();
     },
   });

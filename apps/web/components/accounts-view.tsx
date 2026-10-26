@@ -13,6 +13,7 @@ import { Money } from './money';
 import { useTransactionEditor } from './transaction-editor';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { QueryError } from './query-error';
 
 export function AccountsView() {
   const timeZone = useSettings().data?.timezone;
@@ -27,10 +28,12 @@ function Loaded({ timeZone }: { timeZone: string }) {
   const [editing, setEditing] = useState<{ account: Account | null } | null>(null);
   const openEditor = useTransactionEditor();
   const { selected } = useOwnerFilter();
-  const accounts = (useAccounts().data ?? []).filter(
+  const accountsQuery = useAccounts();
+  const accounts = (accountsQuery.data ?? []).filter(
     (a) => selected === null || selected.includes(ownerKey(a)),
   );
-  const { data: balances } = useBalances(asOf);
+  const { data: balances, error: balancesError, refetch: refetchBalances } = useBalances(asOf);
+  const loadError = accountsQuery.error ?? balancesError;
 
   const byType = new Map<string, Account[]>();
   for (const a of accounts) byType.set(a.type, [...(byType.get(a.type) ?? []), a]);
@@ -58,6 +61,16 @@ function Loaded({ timeZone }: { timeZone: string }) {
           </Button>
         </div>
       </div>
+
+      {loadError && (
+        <QueryError
+          error={loadError}
+          onRetry={() => {
+            void accountsQuery.refetch();
+            void refetchBalances();
+          }}
+        />
+      )}
 
       {balances && (
         <section aria-label={t('netWorth')} className="rounded-lg border border-border p-3">

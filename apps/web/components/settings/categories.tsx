@@ -24,7 +24,9 @@ export function CategoriesSection() {
   const [kind, setKind] = useState<'expense' | 'earning'>('expense');
   const [parentId, setParentId] = useState('');
   const [name, setName] = useState('');
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string; parentId: string } | null>(
+    null,
+  );
 
   const write = useMutation({
     mutationFn: (c: {
@@ -78,7 +80,7 @@ export function CategoriesSection() {
         id: c.id,
         kind: c.kind,
         name: editing.name.trim(),
-        parentId: c.parentId,
+        parentId: editing.parentId || null,
         updatedAt: c.updatedAt,
       },
       { onSuccess: () => setEditing(null) },
@@ -98,8 +100,25 @@ export function CategoriesSection() {
           <Input
             aria-label={t('categoryName')}
             value={editing.name}
-            onChange={(e) => setEditing({ id: c.id, name: e.target.value })}
+            onChange={(e) => setEditing({ ...editing, name: e.target.value })}
           />
+          {/* A category with sub-categories cannot itself get a parent. */}
+          {!categories.some((x) => x.parentId === c.id) && (
+            <Select
+              aria-label={t('parentCategory')}
+              value={editing.parentId}
+              onChange={(e) => setEditing({ ...editing, parentId: e.target.value })}
+            >
+              <option value="">{t('noParent')}</option>
+              {categories
+                .filter((x) => x.kind === c.kind && !x.parentId && !x.system && x.id !== c.id)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+            </Select>
+          )}
           <Button type="submit">{t('rename')}</Button>
         </form>
       ) : (
@@ -112,7 +131,7 @@ export function CategoriesSection() {
                   variant="ghost"
                   size="icon"
                   aria-label={t('rename')}
-                  onClick={() => setEditing({ id: c.id, name: c.name })}
+                  onClick={() => setEditing({ id: c.id, name: c.name, parentId: c.parentId ?? '' })}
                 >
                   <Pencil className="size-4" />
                 </Button>

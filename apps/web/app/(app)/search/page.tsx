@@ -2,8 +2,9 @@
 
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { Suspense, useMemo } from 'react';
 import { useErrorText } from '../../../lib/hooks';
+import { usePendingOverlay } from '../../../lib/pending';
 import { useSearch } from '../../../lib/queries';
 import { useTransactionEditor } from '../../../components/transaction-editor';
 import { TransactionRow } from '../../../components/transaction-row';
@@ -16,7 +17,9 @@ function Results() {
   const q = useSearchParams().get('q') ?? '';
   const open = useTransactionEditor();
   const search = useSearch(q);
-  const items = search.data?.pages.flatMap((p) => p.items) ?? [];
+  const stored = useMemo(() => search.data?.pages.flatMap((p) => p.items) ?? [], [search.data]);
+  // Offline edits and deletes show up; created ones cannot be matched against the query here.
+  const items = usePendingOverlay(stored) ?? [];
 
   return (
     <div className="flex flex-col gap-3">

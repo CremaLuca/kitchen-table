@@ -14,7 +14,7 @@ import {
   type TransactionRecord,
   type Weekday,
 } from '@kitchen-table/domain';
-import { and, eq, gte, inArray, lt, or } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { Actor } from '../authz';
 import type { ServiceContext } from '../context';
 import { categories, transactions } from '../db/schema';
@@ -98,11 +98,27 @@ export async function getBalances(
   const keys = await currencyKeys(ctx, all);
   await ensureMaterialized(ctx, ids, timezone, maxDate(localDateOf(now, timezone), date));
 
-  const rows =
+  // Aggregate in SQL: balance effects are linear in amount, fee and destination amount, so
+  // transactions of the same shape can be summed per window before applying them.
+  const sumUpTo = (column: SQL, upTo: Date) =>
+    sql<string>`coalesce(sum(${column}) filter (where ${transactions.occurredAt} <= ${upTo.toISOString()}::timestamptz), 0)`;
+  const groups =
     ids.length === 0
       ? []
       : await ctx.db
-          .select()
+          .select({
+            type: transactions.type,
+            accountId: transactions.accountId,
+            destinationAccountId: transactions.destinationAccountId,
+            currency: transactions.currency,
+            destinationCurrency: transactions.destinationCurrency,
+            curAmount: sumUpTo(sql`${transactions.amount}`, now),
+            curFee: sumUpTo(sql`${transactions.fee}`, now),
+            curDest: sumUpTo(sql`${transactions.destinationAmount}`, now),
+            projAmount: sumUpTo(sql`${transactions.amount}`, projectedUpTo),
+            projFee: sumUpTo(sql`${transactions.fee}`, projectedUpTo),
+            projDest: sumUpTo(sql`${transactions.destinationAmount}`, projectedUpTo),
+          })
           .from(transactions)
           .where(
             and(
@@ -112,10 +128,36 @@ export async function getBalances(
               ),
               eq(transactions.skipped, false),
             ),
+          )
+          .groupBy(
+            transactions.type,
+            transactions.accountId,
+            transactions.destinationAccountId,
+            transactions.currency,
+            transactions.destinationCurrency,
           );
-  const records = keys.remap(rows.map(toRecord));
-  const current = computeBalances(records, now);
-  const projected = computeBalances(records, projectedUpTo);
+  const aggregate = (
+    amount: 'curAmount' | 'projAmount',
+    fee: 'curFee' | 'projFee',
+    dest: 'curDest' | 'projDest',
+  ) =>
+    keys.remap(
+      groups.map((g): TransactionRecord => ({
+        id: 'aggregate',
+        type: g.type,
+        occurredAt: new Date(0),
+        currency: g.currency,
+        amount: BigInt(g[amount]),
+        accountId: g.accountId,
+        destinationAccountId: g.destinationAccountId,
+        fee: g.type === 'transfer' ? BigInt(g[fee]) : null,
+        destinationCurrency: g.destinationCurrency,
+        destinationAmount: g.destinationCurrency ? BigInt(g[dest]) : null,
+      })),
+    );
+  const epoch = new Date(0);
+  const current = computeBalances(aggregate('curAmount', 'curFee', 'curDest'), epoch);
+  const projected = computeBalances(aggregate('projAmount', 'projFee', 'projDest'), epoch);
   const idSet = new Set(ids);
 
   const merge = (

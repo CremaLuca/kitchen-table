@@ -22,6 +22,9 @@ const envSchema = z.object({
   SMTP_USER: optional(z.string()),
   SMTP_PASSWORD: optional(z.string()),
   SMTP_FROM: optional(z.string()),
+  VAPID_PUBLIC_KEY: optional(z.string()),
+  VAPID_PRIVATE_KEY: optional(z.string()),
+  VAPID_SUBJECT: optional(z.string()),
   GROUP_INVITE_SIGNUP: z
     .enum(['true', 'false'])
     .default('true')
@@ -37,6 +40,8 @@ export interface AppConfig {
   authBaseUrl: string;
   authSecret: string;
   smtp: { host: string; port: number; user?: string; password?: string; from: string } | null;
+  /** Web push (VAPID) settings; null disables push, in-app notifications still work. */
+  push: { publicKey: string; privateKey: string; subject: string } | null;
   /** Whether a group invite may create a new account (otherwise the invitee must already have one). */
   groupInviteSignup: boolean;
   logLevel: z.infer<typeof envSchema>['LOG_LEVEL'];
@@ -51,6 +56,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new ConfigError(`Invalid environment: ${problems}`);
   }
   const e = parsed.data;
+  if (Boolean(e.VAPID_PUBLIC_KEY) !== Boolean(e.VAPID_PRIVATE_KEY)) {
+    throw new ConfigError(
+      'Invalid environment: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be set together',
+    );
+  }
   const publicUrl = e.PUBLIC_URL.replace(/\/+$/, '');
   return {
     databaseUrl: e.DATABASE_URL,
@@ -73,6 +83,14 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
           from: e.SMTP_FROM ?? `no-reply@${new URL(publicUrl).hostname}`,
         }
       : null,
+    push:
+      e.VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY
+        ? {
+            publicKey: e.VAPID_PUBLIC_KEY,
+            privateKey: e.VAPID_PRIVATE_KEY,
+            subject: e.VAPID_SUBJECT ?? publicUrl,
+          }
+        : null,
     groupInviteSignup: e.GROUP_INVITE_SIGNUP,
     logLevel: e.LOG_LEVEL,
   };

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
+import { clearOfflineData } from '../../lib/offline';
 import { useOwnerFilter } from '../../lib/owner-filter-context';
 import { Button } from '../ui/button';
 import { ErrorText, Field } from '../ui/field';
@@ -79,7 +80,8 @@ export function SessionSection() {
 
   const logout = useMutation({
     mutationFn: () => unwrap(api.POST('/api/v1/auth/logout')),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await clearOfflineData();
       client.clear();
       router.push('/login');
     },
@@ -97,12 +99,35 @@ export function SessionSection() {
 export function ExportSection() {
   const t = useTranslations('settings');
   const { param } = useOwnerFilter();
-  const href = `/api/v1/transactions/export.csv${
-    param === undefined ? '' : `?owners=${encodeURIComponent(param)}`
-  }`;
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const query = new URLSearchParams();
+  if (from) query.set('from', from);
+  if (to) query.set('to', to);
+  if (param !== undefined) query.set('owners', param);
+  const qs = query.toString();
+  const href = `/api/v1/transactions/export.csv${qs ? `?${qs}` : ''}`;
   return (
     <Section title={t('export')}>
       <p className="text-sm text-muted-foreground">{t('exportHint')}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t('exportFrom')}>
+          <Input
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </Field>
+        <Field label={t('exportTo')}>
+          <Input
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </Field>
+      </div>
       <a
         href={href}
         download

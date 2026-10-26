@@ -2,10 +2,18 @@
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState, type TouchEvent } from 'react';
-import { dayLabel, monthLabel, shiftMonth, weekdayLabel, weekdayOrder } from '../lib/calendar';
+import { useState, type KeyboardEvent, type TouchEvent } from 'react';
+import {
+  dayLabel,
+  monthLabel,
+  shiftDate,
+  shiftMonth,
+  weekdayLabel,
+  weekdayOrder,
+} from '../lib/calendar';
 import { useCalendar, useCurrencies, useTransactions } from '../lib/queries';
 import { formatCompact } from '../lib/money';
+import { usePendingOverlay } from '../lib/pending';
 import type { Amount, Calendar } from '../lib/types';
 import { cn } from '../lib/utils';
 import { Money } from './money';
@@ -30,6 +38,7 @@ export function CalendarView({
   const { data } = useCalendar(month);
   const [day, setDay] = useState<string | null>(null);
   const [touchX, setTouchX] = useState<number | null>(null);
+  const [focusDate, setFocusDate] = useState<string | null>(null);
 
   const onTouchEnd = (e: TouchEvent) => {
     const x = e.changedTouches[0]?.clientX;
@@ -38,6 +47,29 @@ export function CalendarView({
     }
     setTouchX(null);
   };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const from = (e.target as HTMLElement).dataset.date;
+    if (!from) return;
+    const step: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+    };
+    const delta = step[e.key];
+    if (delta === undefined) return;
+    e.preventDefault();
+    const target = e.currentTarget.querySelector<HTMLElement>(
+      `[data-date="${shiftDate(from, delta)}"]`,
+    );
+    target?.focus();
+  };
+
+  const tabbableDate =
+    focusDate && data?.weeks.some((w) => w.some((c) => c.date === focusDate))
+      ? focusDate
+      : (data?.weeks.flat().find((c) => c.isToday)?.date ?? `${month}-01`);
 
   return (
     <div className="flex flex-col gap-3">
@@ -78,6 +110,7 @@ export function CalendarView({
           aria-label={monthLabel(month, locale)}
           onTouchStart={(e) => setTouchX(e.touches[0]?.clientX ?? null)}
           onTouchEnd={onTouchEnd}
+          onKeyDown={onKeyDown}
         >
           <div role="row" className="grid grid-cols-7 text-center text-xs text-muted-foreground">
             {weekdayOrder(data.firstWeekday).map((wd) => (
@@ -93,6 +126,8 @@ export function CalendarView({
                   key={cell.date}
                   cell={cell}
                   multiCurrency={isMultiCurrency(data)}
+                  tabbable={cell.date === tabbableDate}
+                  onFocusCell={() => setFocusDate(cell.date)}
                   onSelect={() => setDay(cell.date)}
                 />
               ))}
@@ -174,13 +209,19 @@ function Totals({ totals }: { totals: Calendar['totals'] }) {
   );
 }
 
+const amountKey = (a: Amount) => `${a.currency}|${a.precision ?? ''}`;
+
 function DayCell({
   cell,
   multiCurrency,
+  tabbable,
+  onFocusCell,
   onSelect,
 }: {
   cell: Calendar['weeks'][number][number];
   multiCurrency: boolean;
+  tabbable: boolean;
+  onFocusCell: () => void;
   onSelect: () => void;
 }) {
   const locale = useLocale();
@@ -188,37 +229,69 @@ function DayCell({
   const precision = (code: string) => currencies?.find((c) => c.code === code)?.precision ?? 2;
   const line = (a: Amount) =>
     `${multiCurrency ? `${a.currency} ` : ''}${formatCompact(a.amount, a.precision ?? precision(a.currency), locale)}`;
+  const abs = (a: Amount): Amount => ({ ...a, amount: a.amount.replace('-', '') });
+  // Net is only shown for a currency that has both earnings and expenses that day.
+  const net = cell.net.filter(
+    (n) =>
+      cell.earnings.some((e) => amountKey(e) === amountKey(n)) &&
+      cell.expenses.some((e) => amountKey(e) === amountKey(n)),
+  );
+  const day = Number(cell.date.slice(8));
+  // The first of each month carries the month number, e.g. "1.10".
+  const dayText = day === 1 ? `1.${Number(cell.date.slice(5, 7))}` : String(day);
+  const netText = (a: Amount) => `${a.amount.startsWith('-') ? '-' : '+'}${line(abs(a))}`;
+  // The accessible name starts with the visible text so voice control can target the cell.
+  const label = [
+    [
+      dayText,
+      ...cell.earnings.map((a) => `+${line(a)}`),
+      ...cell.expenses.map((a) => `-${line(abs(a))}`),
+      ...net.map(netText),
+    ].join(' '),
+    dayLabel(cell.date, locale),
+  ].join(', ');
 
   return (
     <button
       type="button"
       role="gridcell"
       data-date={cell.date}
+      aria-label={label}
       aria-current={cell.isToday ? 'date' : undefined}
+      tabIndex={tabbable ? 0 : -1}
+      onFocus={onFocusCell}
       onClick={onSelect}
       className={cn(
         'flex min-h-16 flex-col items-stretch gap-0.5 border border-border p-1 text-left hover:bg-muted md:min-h-24',
         !cell.inMonth && 'bg-muted/50 text-muted-foreground',
-        cell.isToday && 'ring-2 ring-inset ring-primary',
       )}
     >
-      <span className={cn('text-xs', cell.isToday && 'font-bold text-primary')}>
-        {Number(cell.date.slice(8))}
+      <span
+        data-testid="day-number"
+        className={cn(
+          'w-fit rounded px-1 text-xs',
+          cell.isToday && 'bg-foreground font-bold text-background',
+        )}
+      >
+        {dayText}
       </span>
       {cell.earnings.map((a) => (
-        <span
-          key={`e${a.currency}${a.precision ?? ''}`}
-          className="truncate text-[10px] leading-tight text-earning"
-        >
+        <span key={`e${amountKey(a)}`} className="truncate text-[10px] leading-tight text-earning">
           +{line(a)}
         </span>
       ))}
       {cell.expenses.map((a) => (
+        <span key={`x${amountKey(a)}`} className="truncate text-[10px] leading-tight text-expense">
+          -{line(abs(a))}
+        </span>
+      ))}
+      {net.map((a) => (
         <span
-          key={`x${a.currency}${a.precision ?? ''}`}
-          className="truncate text-[10px] leading-tight text-expense"
+          key={`n${amountKey(a)}`}
+          data-net
+          className="truncate text-[10px] leading-tight text-foreground"
         >
-          -{line({ ...a, amount: a.amount.replace('-', '') })}
+          {netText(a)}
         </span>
       ))}
     </button>
@@ -229,7 +302,8 @@ function DaySheet({ day, onClose }: { day: string | null; onClose: () => void })
   const t = useTranslations('calendar');
   const locale = useLocale();
   const open = useTransactionEditor();
-  const { data: items, isLoading } = useTransactions(day ?? '', day ?? '', day !== null);
+  const { data: stored, isLoading } = useTransactions(day ?? '', day ?? '', day !== null);
+  const items = usePendingOverlay(stored, day ? { from: day, to: day } : undefined);
 
   return (
     <Sheet
@@ -243,7 +317,7 @@ function DaySheet({ day, onClose }: { day: string | null; onClose: () => void })
           <TransactionRow
             key={tx.id}
             tx={tx}
-            onSelect={(selected) => open({ transaction: selected })}
+            onSelect={(selected) => open({ transaction: selected, back: true })}
           />
         ))}
       </ul>

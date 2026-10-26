@@ -3,7 +3,7 @@
 Plans 1-3 done. Order: features first (recurrence, groups, sharing), then polish, verification, then email/push/offline.
 Every phase ends green on `pnpm check`; contract changes run `pnpm openapi:generate`.
 
-Status: Phase 0 done. Phase 1 done except the e2e flow (create / edit-scope / skip). Phase 2 done (server + web), no e2e flow yet. Phase 3 and Phase 4 done (server + web, unit and API tests); no e2e flows yet. Next: Phase 5.
+Status: Phase 0 done. Phase 1 done (server, web, e2e). Phase 2 done (server + web). Phase 3 and Phase 4 done (server + web, unit and API tests). Phase 5 done. Phase 6: tooling and docs done (Playwright projects, axe, drift check, `TEST_DATABASE_URL` path, backup/API policy/licensing/CORS docs); not run in this environment (no Docker, no PostgreSQL): the Docker build and compose smoke test, the real-PostgreSQL server run, and the manual phone/desktop pass. Phase 7 done (SMTP, push, offline; unit and API tests, plus an offline e2e flow). Open items are listed at the bottom.
 
 ## Decisions
 
@@ -26,10 +26,20 @@ Status: Phase 0 done. Phase 1 done except the e2e flow (create / edit-scope / sk
 - Precision clash: amounts get an optional `precision` only when visible owners define a code differently; statistics take an optional `precision` query (lowest by default).
 - User deletion is refused while the user administers a group. Password reset: `password_resets` table, 24 h default expiry, `/reset/{token}` page.
 - Login throttling returns 429 `too_many_requests` with `details.retryAfterSeconds`.
+- Search keywords are written with a leading underscore only; `_owner:` matches a username/name or a group name. The old `note:` form is plain text.
+- Text colors for earnings/expenses are derived per theme (`--earning-text`, `--expense-text` mix the user color with black or white); the settings warning uses the 3:1 ratio because 4.5:1 cannot hold on a light and a dark background at once.
+- API errors are translated client-side by `code` (`errors.codes.*`), the server message is the fallback.
+- Balances are aggregated in SQL (effects are linear in amount, fee and destination amount); CSV export streams one page at a time.
+- Email: nodemailer, optional. Invites with an email and reset links are mailed in addition to being returned (`emailed` flag). Placeholder addresses (`*.invalid`) are never mailed.
+- Push: VAPID keys optional. Events are stored in `notifications` either way (inbox in Settings). Reminders run from an hourly job started by `createRuntime`, so a single app instance is assumed.
+- Offline: service worker (`public/sw.js`) caches shell and GET data (network first, cleared on login/logout); the page queues transaction create/edit in IndexedDB (one write per id) and replays them with `POST /sync/transactions`. Group transactions resolve last-write-wins by the client change time, personal ones report a conflict. Transaction deletes (and series skips, via `scope`) are queued too (`delete: true` + `baseUpdatedAt` in the sync operation, same conflict rules; deleting something already gone is `deleted`). Unsynced creates, edits and deletes are overlaid on the day list and search results with a pending marker. Other writes stay online-only.
 
 ## Open
 
-- Phase 7 may be split into its own plan if 1-6 grow too large.
+- Run, on a machine with Docker: `docker compose up --build` smoke test (health checks, a token request, image size), and `TEST_DATABASE_URL`/Testcontainers server tests (`pnpm test`) on real PostgreSQL.
+- Manual pass on a phone and a desktop (light/dark, en/it, custom colors), including installing the PWA over HTTPS, enabling push and going offline.
+- Pick a project license (see README).
+- Offline: accounts, budgets, categories are read-only without a connection; background sync API is not used, the queue replays when the app is open. Calendar grid totals, balances and statistics ignore unsynced changes (only the day list and search overlay them).
 
 ## Phase 0 - Spec housekeeping
 

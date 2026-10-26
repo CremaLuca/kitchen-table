@@ -68,11 +68,11 @@ describe('parseSearch', () => {
   });
 
   it('keyword value runs to the next keyword', () => {
-    expect(parseSearch('note: a transaction')).toEqual({
+    expect(parseSearch('_note: a transaction')).toEqual({
       terms: [{ kind: 'text', field: 'note', value: 'a transaction' }],
       errors: [],
     });
-    expect(parseSearch('a transaction type: earning')).toEqual({
+    expect(parseSearch('a transaction _type: earning')).toEqual({
       terms: [
         { kind: 'text', field: 'any', value: 'a transaction' },
         { kind: 'type', values: ['earning'] },
@@ -83,7 +83,7 @@ describe('parseSearch', () => {
 
   it('parses every keyword', () => {
     const q = parseSearch(
-      'name: coffee note: "with milk" tag: daily account: Cash category: Food currency: EUR type: expense transfer amount: >=10.5 date: 2026-10',
+      '_name: coffee _note: "with milk" _tag: daily _account: Cash _category: Food _currency: EUR _owner: Anna _type: expense transfer _amount: >=10.5 _date: 2026-10',
     );
     expect(q.errors).toEqual([]);
     expect(q.terms).toEqual([
@@ -93,6 +93,7 @@ describe('parseSearch', () => {
       { kind: 'text', field: 'account', value: 'Cash' },
       { kind: 'text', field: 'category', value: 'Food' },
       { kind: 'text', field: 'currency', value: 'EUR' },
+      { kind: 'text', field: 'owner', value: 'Anna' },
       { kind: 'type', values: ['expense', 'transfer'] },
       { kind: 'amount', min: { value: '10.5', inclusive: true } },
       { kind: 'date', from: '2026-10-01', to: '2026-10-31' },
@@ -100,28 +101,38 @@ describe('parseSearch', () => {
   });
 
   it('parses amount and date ranges and comparisons', () => {
-    expect(parseSearch('amount: 10..20').terms[0]).toEqual({
+    expect(parseSearch('_amount: 10..20').terms[0]).toEqual({
       kind: 'amount',
       min: { value: '10', inclusive: true },
       max: { value: '20', inclusive: true },
     });
-    expect(parseSearch('amount: <5').terms[0]).toEqual({
+    expect(parseSearch('_amount: <5').terms[0]).toEqual({
       kind: 'amount',
       max: { value: '5', inclusive: false },
     });
-    expect(parseSearch('date: 2026-01-01..2026-02').terms[0]).toEqual({
+    expect(parseSearch('_date: 2026-01-01..2026-02').terms[0]).toEqual({
       kind: 'date',
       from: '2026-01-01',
       to: '2026-02-28',
     });
-    expect(parseSearch('date: >2026-10-31').terms[0]).toEqual({ kind: 'date', from: '2026-11-01' });
+    expect(parseSearch('_date: >2026-10-31').terms[0]).toEqual({
+      kind: 'date',
+      from: '2026-11-01',
+    });
   });
 
   it('reports errors instead of throwing', () => {
-    expect(parseSearch('type: bogus').errors).toHaveLength(1);
-    expect(parseSearch('amount: abc').errors).toHaveLength(1);
-    expect(parseSearch('date: 2026-13-01').errors).toHaveLength(1);
-    expect(parseSearch('note:').errors).toHaveLength(1);
+    expect(parseSearch('_type: bogus').errors).toHaveLength(1);
+    expect(parseSearch('_amount: abc').errors).toHaveLength(1);
+    expect(parseSearch('_date: 2026-13-01').errors).toHaveLength(1);
+    expect(parseSearch('_note:').errors).toHaveLength(1);
+  });
+
+  it('treats the legacy form without underscore as plain text', () => {
+    expect(parseSearch('note: a')).toEqual({
+      terms: [{ kind: 'text', field: 'any', value: 'note: a' }],
+      errors: [],
+    });
   });
 
   it('never throws on arbitrary input', () => {

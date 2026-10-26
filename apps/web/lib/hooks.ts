@@ -13,13 +13,20 @@ export function useDebounced<T>(value: T, ms = 200): T {
   return debounced;
 }
 
-/** Text for a failed call: the server's message for client errors, a generic one otherwise. */
+/**
+ * Text for a failed call. Known error codes are translated, other client errors show the
+ * server's message, everything else gets a generic text.
+ */
 export function useErrorText(): (error: unknown) => string | null {
   const t = useTranslations('errors');
   return (error) => {
     if (!error) return null;
-    if (error instanceof ApiError && error.status === 409) return t('conflict');
-    if (error instanceof ApiError && error.status < 500) return error.message;
+    if (error instanceof ApiError) {
+      if (error.status === 409 && error.code === 'conflict') return t('conflict');
+      if (t.has(`codes.${error.code}`)) return t(`codes.${error.code}`);
+      if (error.status === 409) return t('conflict');
+      if (error.status < 500) return error.message;
+    }
     return t('generic');
   };
 }
