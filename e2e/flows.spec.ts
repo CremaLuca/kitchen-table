@@ -112,6 +112,20 @@ test('custom account types are reused and grouped', async ({ page }) => {
   }
 });
 
+test('N opens the add transaction sheet and the button shows a hint', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('n');
+  const dialog = sheet(page, 'Add transaction');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).hover();
+  await expect(page.locator('[data-radix-popper-content-wrapper]')).toContainText('N', {
+    timeout: 3000,
+  });
+});
+
 test('add expense, earning, transfer and conversion', async ({ page }) => {
   await open(page);
 
