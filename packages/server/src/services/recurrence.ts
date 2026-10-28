@@ -72,6 +72,7 @@ export async function materializeSeries(
       categoryId: t.categoryId,
       repetitionId: rep.id,
       occurrenceDate: date,
+      createdBy: rep.createdBy,
       createdAt: now,
       updatedAt: now,
     }));

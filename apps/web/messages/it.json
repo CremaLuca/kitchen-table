@@ -81,6 +81,8 @@
     "targetBalance": "Saldo desiderato",
     "deleteConfirm": "Conferma eliminazione",
     "pending": "In attesa di sincronizzazione",
+    "created": "Creata il {date}",
+    "createdBy": "Creata il {date} da {username}",
     "repeat": {
       "label": "Ripeti",
       "none": "Non si ripete",

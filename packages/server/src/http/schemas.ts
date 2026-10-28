@@ -241,6 +241,10 @@ export const TransactionSchema = z
       .boolean()
       .openapi({ description: 'Edited on its own; bulk edits of the series skip it' }),
     repeat: RepeatSchema.nullable(),
+    createdBy: z
+      .object({ id: z.string(), username: z.string() })
+      .nullable()
+      .openapi({ description: 'Who created it; null for older rows or deleted users' }),
     createdAt: Instant,
     updatedAt: Instant,
   })

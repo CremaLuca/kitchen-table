@@ -6,6 +6,14 @@ import { useAccounts, useCategories, useSettings } from '../lib/queries';
 import type { PendingTransaction } from '../lib/pending';
 import { Money } from './money';
 
+const NOTE_PREVIEW = 20;
+
+/** First characters of a note on one line, with an ellipsis when cut. */
+export function notePreview(notes: string | null): string {
+  const chars = Array.from((notes ?? '').replace(/\s+/g, ' ').trim());
+  return chars.length > NOTE_PREVIEW ? `${chars.slice(0, NOTE_PREVIEW).join('')}…` : chars.join('');
+}
+
 function AmountCell({ tx }: { tx: PendingTransaction }) {
   const amount = BigInt(tx.amount);
   switch (tx.type) {
@@ -60,6 +68,8 @@ export function TransactionRow({
     .filter(Boolean)
     .join(' · ');
 
+  const note = notePreview(tx.notes);
+
   const when = new Intl.DateTimeFormat(locale, {
     timeZone,
     ...(showDate ? { dateStyle: 'medium' as const } : {}),
@@ -100,6 +110,7 @@ export function TransactionRow({
           <span className="block truncate text-xs text-muted-foreground">
             {when} · {subtitle}
           </span>
+          {note && <span className="block truncate text-xs text-muted-foreground">{note}</span>}
         </span>
         <span className="shrink-0 text-sm">
           <AmountCell tx={tx} />

@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import type { LocalDate } from '@kitchen-table/domain';
 import { api, newId, unwrap } from '../lib/api';
@@ -10,6 +10,7 @@ import { syncConversion, type ConversionField, type ConversionState } from '../l
 import { fromZonedInput, inputForDay, todayIn, toZonedInput } from '../lib/datetime';
 import { useErrorText } from '../lib/hooks';
 import { isOfflineError, queueWrite } from '../lib/offline';
+import { formatMoney } from '../lib/money';
 import type { PendingTransaction } from '../lib/pending';
 import { notify } from '../lib/toast';
 import {
@@ -17,6 +18,7 @@ import {
   useAccounts,
   useCurrencies,
   useInvalidateTransactions,
+  useMe,
   useSettings,
 } from '../lib/queries';
 import type {
@@ -111,6 +113,9 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const [repeatUntil, setRepeatUntil] = useState(transaction?.repeat?.endDate ?? '');
   const [repeatOpen, setRepeatOpen] = useState(Boolean(transaction?.repeat));
   const [askScope, setAskScope] = useState<'save' | 'delete' | null>(null);
+  const [feeOpen, setFeeOpen] = useState(Boolean(transaction?.fee && BigInt(transaction.fee) > 0n));
+  const me = useMe().data;
+  const locale = useLocale();
 
   const owner = accounts.find((a) => a.id === accountId);
   const precisionOf = useCurrencyPrecision(owner);
@@ -310,6 +315,21 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const isAdjustment = type === 'adjustment';
   const money = type === 'expense' || type === 'earning' ? type : null;
 
+  // A transaction only queued on this device has no creation time yet.
+  let creation: string | null = null;
+  if (transaction && transaction.pending !== 'new') {
+    const date = new Intl.DateTimeFormat(locale, {
+      timeZone,
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(transaction.createdAt));
+    const by = transaction.createdBy;
+    creation =
+      by && (owner?.ownerType === 'group' || by.id !== me?.id)
+        ? t('createdBy', { date, username: by.username })
+        : t('created', { date });
+  }
+
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       {isAdjustment ? (
@@ -334,8 +354,18 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
         </div>
       )}
 
+      <Field label={t('date')}>
+        <Input
+          type="datetime-local"
+          required
+          tabIndex={-1}
+          value={when}
+          onChange={(e) => setWhen(e.target.value)}
+        />
+      </Field>
+
       <Field label={t('account')}>
-        <Select value={accountId} onChange={(e) => changeAccount(e.target.value)}>
+        <Select autoFocus value={accountId} onChange={(e) => changeAccount(e.target.value)}>
           <option value="" />
           {visible.map((a) => (
             <option key={a.id} value={a.id}>
@@ -380,6 +410,7 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
           <CurrencySelect
             value={currency}
             owner={owner}
+            tabIndex={-1}
             onChange={(c) => changeCurrency(c, 'source')}
           />
         </Field>
@@ -398,9 +429,28 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
       )}
 
       {type === 'transfer' && (
-        <Field label={t('fee')}>
-          <AmountInput value={fee} onChange={setFee} precision={precision} />
-        </Field>
+        <section className="flex flex-col gap-3">
+          <button
+            type="button"
+            aria-expanded={feeOpen}
+            aria-controls="transaction-fee"
+            onClick={() => setFeeOpen((open) => !open)}
+            className="flex items-center gap-1 text-sm font-medium"
+          >
+            {feeOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+            {t('fee')}
+            {!feeOpen && fee !== null && fee > 0n && (
+              <span className="font-normal text-muted-foreground">
+                · {formatMoney(fee, currency, precision, locale)}
+              </span>
+            )}
+          </button>
+          <div id="transaction-fee" hidden={!feeOpen}>
+            <Field label={t('fee')}>
+              <AmountInput value={fee} onChange={setFee} precision={precision} />
+            </Field>
+          </div>
+        </section>
       )}
 
       {type === 'conversion' && (
@@ -438,19 +488,11 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
         <CategoryPicker kind={money} value={categoryId} onChange={setCategoryId} owner={owner} />
       )}
 
-      <Field label={t('date')}>
-        <Input
-          type="datetime-local"
-          required
-          value={when}
-          onChange={(e) => setWhen(e.target.value)}
-        />
-      </Field>
       <Field label={t('name')}>
         <AutocompleteInput kind="name" value={name} onChange={setName} maxLength={200} />
       </Field>
       <Field label={t('tags')}>
-        <TagInput value={tags} onChange={setTags} />
+        <TagInput value={tags} onChange={setTags} tabIndex={-1} />
       </Field>
       <Field label={t('notes')}>
         <Textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
@@ -462,6 +504,7 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
             type="button"
             aria-expanded={repeatOpen}
             aria-controls="transaction-repeat"
+            tabIndex={-1}
             onClick={() => setRepeatOpen((open) => !open)}
             className="flex items-center gap-1 text-sm font-medium"
           >
@@ -543,6 +586,8 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
           </Button>
         </div>
       )}
+
+      {creation && <p className="text-xs text-muted-foreground">{creation}</p>}
     </form>
   );
 }

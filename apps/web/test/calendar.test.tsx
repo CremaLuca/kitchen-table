@@ -91,7 +91,7 @@ describe('CalendarView', () => {
     const cell = document.querySelector('[data-date="2026-10-05"]')!;
     expect(cell).toHaveTextContent('+1,500.00');
     expect(cell).toHaveTextContent('-25.50');
-    const totals = screen.getByRole('table', { name: 'Monthly totals' });
+    const totals = screen.getByRole('group', { name: 'Monthly totals' });
     expect(within(totals).queryByText('Currency')).not.toBeInTheDocument();
     expect(totals).toHaveTextContent('1,500.00 EUR');
     expect(totals).toHaveTextContent('1,474.50 EUR');

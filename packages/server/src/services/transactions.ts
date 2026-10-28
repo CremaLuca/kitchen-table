@@ -20,6 +20,7 @@ import {
 } from '../concurrency';
 import type { ServiceContext } from '../context';
 import type { Db } from '../db';
+import { user } from '../db/auth-schema';
 import {
   accounts,
   categories,
@@ -83,6 +84,8 @@ export interface TransactionDto {
   rate: string | null;
   /** Rule of the series this transaction belongs to. */
   repeat: RepeatRule | null;
+  /** Null for rows that predate creator tracking, or after the user is deleted. */
+  creator: { id: string; username: string } | null;
 }
 
 export const toRecord = (r: TransactionRow): TransactionRecord => ({
@@ -162,11 +165,21 @@ export async function hydrate(db: Db, rows: TransactionRow[]): Promise<Transacti
       rules.set(r.id, { frequency: r.frequency, interval: r.interval, endDate: r.endDate });
     }
   }
+  const creatorIds = [...new Set(rows.flatMap((r) => (r.createdBy ? [r.createdBy] : [])))];
+  const creators = new Map<string, { id: string; username: string }>();
+  if (creatorIds.length > 0) {
+    const users = await db
+      .select({ id: user.id, username: user.username, name: user.name })
+      .from(user)
+      .where(inArray(user.id, creatorIds));
+    for (const u of users) creators.set(u.id, { id: u.id, username: u.username ?? u.name });
+  }
   return rows.map((row) => ({
     row,
     tags: byTx.get(row.id) ?? [],
     rate: rates.get(row.id) ?? null,
     repeat: row.repetitionId ? (rules.get(row.repetitionId) ?? null) : null,
+    creator: row.createdBy ? (creators.get(row.createdBy) ?? null) : null,
   }));
 }
 
@@ -449,11 +462,16 @@ export async function upsertTransaction(
   if (!peek) {
     await ctx.db.transaction(async (tx) => {
       const series = repeat
-        ? await createSeries(tx, account, values, tagNames, repeat, timezone, now)
+        ? await createSeries(tx, account, values, tagNames, repeat, timezone, now, actor.userId)
         : undefined;
-      await tx
-        .insert(transactions)
-        .values({ id, ...values, ...series, createdAt: now, updatedAt: now });
+      await tx.insert(transactions).values({
+        id,
+        ...values,
+        ...series,
+        createdBy: actor.userId,
+        createdAt: now,
+        updatedAt: now,
+      });
       await setTags(tx, account, [id], tagNames, now);
     });
     return { dto: await getTransaction(ctx, actor, id), created: true, previous: null };
@@ -484,7 +502,7 @@ export async function upsertTransaction(
     }
     const series =
       !rep && repeat
-        ? await createSeries(tx, account, values, tagNames, repeat, timezone, now)
+        ? await createSeries(tx, account, values, tagNames, repeat, timezone, now, actor.userId)
         : undefined;
     const updated = await tx
       .update(transactions)

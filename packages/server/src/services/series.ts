@@ -88,6 +88,7 @@ export async function createSeries(
   rule: RepeatRule,
   timezone: string,
   now: Date,
+  createdBy: string,
 ): Promise<{ repetitionId: string; occurrenceDate: LocalDate }> {
   const startDate = localDateOf(values.occurredAt, timezone);
   assertRule(rule, startDate);
@@ -106,6 +107,7 @@ export async function createSeries(
       localTime: localTimeOf(values.occurredAt, timezone),
       materializedThrough: startDate,
       template: templateOf(values, tagNames),
+      createdBy,
       createdAt: now,
       updatedAt: now,
     })
@@ -171,6 +173,7 @@ export async function editSeries(tx: Db, p: SeriesEdit): Promise<void> {
       .values({
         ownerType: p.rep.ownerType,
         ownerId: p.rep.ownerId,
+        createdBy: p.rep.createdBy,
         ...repFields,
         startDate,
         materializedThrough: ruleChanged ? null : p.rep.materializedThrough,

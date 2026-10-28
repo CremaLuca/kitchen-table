@@ -2,7 +2,7 @@
 
 import { useLocale } from 'next-intl';
 import { useCurrencies } from '../lib/queries';
-import { formatMoney } from '../lib/money';
+import { formatMoney, formatMoneyParts } from '../lib/money';
 import type { OwnerRef } from '../lib/types';
 import { cn } from '../lib/utils';
 import { Select } from './ui/input';
@@ -27,6 +27,7 @@ export function CurrencySelect({
   className,
   owner,
   only,
+  tabIndex,
   'aria-label': ariaLabel,
 }: {
   value: string;
@@ -37,6 +38,7 @@ export function CurrencySelect({
   owner?: OwnerRef | undefined;
   /** Restrict the list to these codes. */
   only?: readonly string[] | undefined;
+  tabIndex?: number;
   /** Needed only outside a labelled `Field`. */
   'aria-label'?: string;
 }) {
@@ -53,6 +55,7 @@ export function CurrencySelect({
       id={id}
       aria-label={ariaLabel}
       className={className}
+      tabIndex={tabIndex}
       value={value}
       onChange={(e) => onChange(e.target.value)}
     >
@@ -72,6 +75,7 @@ export function Money({
   precision: given,
   tone = 'neutral',
   className,
+  split = false,
 }: {
   amount: bigint | string;
   currency: string;
@@ -79,20 +83,26 @@ export function Money({
   precision?: number | undefined;
   tone?: 'earning' | 'expense' | 'neutral';
   className?: string;
+  /** Renders number and currency as two cells (right and left aligned) for a parent grid. */
+  split?: boolean;
 }) {
   const locale = useLocale();
   const known = useCurrencyPrecision()(currency);
   const precision = given ?? known;
-  return (
-    <span
-      className={cn(
-        'tabular-nums',
-        tone === 'earning' && 'text-earning',
-        tone === 'expense' && 'text-expense',
-        className,
-      )}
-    >
-      {formatMoney(amount, currency, precision, locale)}
-    </span>
+  const classes = cn(
+    'tabular-nums',
+    tone === 'earning' && 'text-earning',
+    tone === 'expense' && 'text-expense',
+    className,
   );
+  if (split) {
+    const parts = formatMoneyParts(amount, currency, precision, locale);
+    return (
+      <>
+        <span className={cn(classes, 'text-right')}>{parts.number}</span>{' '}
+        <span className={cn(classes, 'text-left')}>{parts.currency}</span>
+      </>
+    );
+  }
+  return <span className={classes}>{formatMoney(amount, currency, precision, locale)}</span>;
 }

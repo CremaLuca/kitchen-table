@@ -81,6 +81,8 @@
     "targetBalance": "Target balance",
     "deleteConfirm": "Confirm delete",
     "pending": "Waiting to sync",
+    "created": "Created {date}",
+    "createdBy": "Created {date} by {username}",
     "repeat": {
       "label": "Repeat",
       "none": "Does not repeat",

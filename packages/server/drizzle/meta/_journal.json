@@ -43,6 +43,13 @@
       "when": 1793033704102,
       "tag": "0005_category_sort_order",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793174460645,
+      "tag": "0006_transaction_created_by",
+      "breakpoints": true
     }
   ]
 }

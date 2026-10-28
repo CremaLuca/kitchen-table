@@ -160,45 +160,35 @@ function Totals({ totals }: { totals: Calendar['totals'] }) {
     list.find((a) => rowKey(a) === rowKey(row))?.amount ?? '0';
 
   if (sorted.length === 0) return <p className="text-sm text-muted-foreground">{t('empty')}</p>;
+  const columns = [
+    { key: 'earnings', label: t('earnings'), list: totals.earnings, tone: 'earning' as const },
+    { key: 'expenses', label: t('expenses'), list: totals.expenses, tone: 'expense' as const },
+    { key: 'net', label: t('net'), list: totals.net, tone: 'neutral' as const },
+  ];
   return (
-    <table className="w-full text-sm" aria-label={t('totals')}>
-      <thead className="text-xs text-muted-foreground">
-        <tr>
-          <th className="text-right font-normal">{t('earnings')}</th>
-          <th className="text-right font-normal">{t('expenses')}</th>
-          <th className="text-right font-normal">{t('net')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {sorted.map((row) => (
-          <tr key={rowKey(row)}>
-            <td className="text-right">
+    <div
+      role="group"
+      aria-label={t('totals')}
+      className="grid grid-cols-3 gap-2 text-xs sm:text-sm"
+    >
+      {columns.map(({ key, label, list, tone }) => (
+        <div key={key} className="flex min-w-0 flex-col gap-1">
+          <span className="text-center text-xs text-muted-foreground">{label}</span>
+          <div className="grid grid-cols-[auto_auto] justify-center gap-x-1">
+            {sorted.map((row) => (
               <Money
-                amount={pick(totals.earnings, row)}
+                key={rowKey(row)}
+                split
+                amount={pick(list, row)}
                 currency={row.currency}
                 precision={row.precision}
-                tone="earning"
+                tone={tone}
               />
-            </td>
-            <td className="text-right">
-              <Money
-                amount={pick(totals.expenses, row)}
-                currency={row.currency}
-                precision={row.precision}
-                tone="expense"
-              />
-            </td>
-            <td className="text-right">
-              <Money
-                amount={pick(totals.net, row)}
-                currency={row.currency}
-                precision={row.precision}
-              />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

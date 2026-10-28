@@ -83,6 +83,7 @@ export async function upsertAccount(
           accountId: id,
           name: null,
           notes: null,
+          createdBy: actor.userId,
         });
       }
       return row!;

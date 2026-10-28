@@ -260,6 +260,8 @@ export const repetitions = pgTable(
     /** Occurrences up to this day exist; null = none generated yet. */
     materializedThrough: date('materialized_through', { mode: 'string' }),
     template: jsonb('template').$type<RepetitionTemplate>().notNull(),
+    /** Null for rows that predate creator tracking, or after the user is deleted. */
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -308,6 +310,8 @@ export const transactions = pgTable(
     detached: boolean('detached').notNull().default(false),
     /** Tombstone of a skipped occurrence; hidden from every read. */
     skipped: boolean('skipped').notNull().default(false),
+    /** Null for rows that predate creator tracking, or after the user is deleted. */
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

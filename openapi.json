@@ -1028,6 +1028,25 @@
           "repeat": {
             "$ref": "#/components/schemas/Repeat"
           },
+          "createdBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "username"
+            ],
+            "description": "Who created it; null for older rows or deleted users"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -1059,6 +1078,7 @@
           "occurrenceDate",
           "detached",
           "repeat",
+          "createdBy",
           "createdAt",
           "updatedAt"
         ]

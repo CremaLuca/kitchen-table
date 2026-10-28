@@ -64,6 +64,7 @@ export function fromInput(
           endDate: input.repeat.endDate ?? null,
         }
       : (base?.repeat ?? null),
+    createdBy: base?.createdBy ?? null,
     createdAt: base?.createdAt ?? at,
     // Keeps the version the edit was based on; a transaction not stored yet has none.
     updatedAt: base?.updatedAt ?? at,

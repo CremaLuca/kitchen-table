@@ -5801,6 +5801,11 @@ export interface components {
             /** @description Edited on its own; bulk edits of the series skip it */
             detached: boolean;
             repeat: components["schemas"]["Repeat"];
+            /** @description Who created it; null for older rows or deleted users */
+            createdBy: {
+                id: string;
+                username: string;
+            } | null;
             /**
              * Format: date-time
              * @example 2026-10-25T14:30:00+02:00

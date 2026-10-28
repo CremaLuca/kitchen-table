@@ -31,6 +31,7 @@ interface AutocompleteProps {
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
   onBlur?: () => void;
   placeholder?: string;
+  tabIndex?: number;
 }
 
 const POPUP_MARGIN = 8;
@@ -179,10 +180,12 @@ export function TagInput({
   value,
   onChange,
   id,
+  tabIndex,
 }: {
   value: string[];
   onChange: (tags: string[]) => void;
   id?: string;
+  tabIndex?: number;
 }) {
   const t = useTranslations('transaction');
   const [draft, setDraft] = useState('');
@@ -205,6 +208,7 @@ export function TagInput({
               {tag}
               <button
                 type="button"
+                tabIndex={tabIndex}
                 aria-label={t('removeTag', { tag })}
                 onClick={() => onChange(value.filter((v) => v !== tag))}
               >
@@ -217,6 +221,7 @@ export function TagInput({
       <AutocompleteInput
         kind="tag"
         id={id}
+        tabIndex={tabIndex}
         value={draft}
         exclude={value}
         onPick={add}

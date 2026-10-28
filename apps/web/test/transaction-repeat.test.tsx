@@ -34,6 +34,7 @@ const occurrence: Transaction = {
   occurrenceDate: '2026-10-20',
   detached: false,
   repeat: { frequency: 'monthly', interval: 1, endDate: null },
+  createdBy: null,
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-01T00:00:00.000Z',
 };

@@ -131,6 +131,7 @@ test('add expense, earning, transfer and conversion', async ({ page }) => {
   await dialog.getByRole('tab', { name: 'Transfer' }).click();
   await select(dialog, 'To account').selectOption({ label: 'Wallet' });
   await field(dialog, 'Amount').fill('50');
+  await dialog.getByRole('button', { name: 'Fee' }).click();
   await field(dialog, 'Fee').fill('1');
   await save(dialog);
 
@@ -145,7 +146,7 @@ test('add expense, earning, transfer and conversion', async ({ page }) => {
 
 test('calendar shows the totals and the day list', async ({ page }) => {
   await open(page);
-  const totals = page.getByRole('table', { name: 'Monthly totals' });
+  const totals = page.getByRole('group', { name: 'Monthly totals' });
   await expect(totals).toContainText('100.00 EUR'); // earnings
   await expect(totals).toContainText('26.50 EUR'); // expense 25.50 + fee 1.00
   await expect(totals).toContainText('73.50 EUR'); // net

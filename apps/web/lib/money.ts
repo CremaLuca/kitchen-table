@@ -1,5 +1,20 @@
 import { formatAmount, parseAmount } from '@kitchen-table/domain';
 
+/** Locale-grouped amount and its currency code, kept apart so callers can align them. */
+export function formatMoneyParts(
+  minor: bigint | string,
+  currency: string,
+  precision: number,
+  locale: string,
+): { number: string; currency: string } {
+  const major = formatAmount(BigInt(minor), precision);
+  const number = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: precision,
+    maximumFractionDigits: precision,
+  }).format(major as `${number}`);
+  return { number, currency };
+}
+
 /** Locale-grouped amount with its currency code, exact for any size and precision. */
 export function formatMoney(
   minor: bigint | string,
@@ -7,12 +22,8 @@ export function formatMoney(
   precision: number,
   locale: string,
 ): string {
-  const major = formatAmount(BigInt(minor), precision);
-  const text = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: precision,
-    maximumFractionDigits: precision,
-  }).format(major as `${number}`);
-  return `${text} ${currency}`;
+  const parts = formatMoneyParts(minor, currency, precision, locale);
+  return `${parts.number} ${parts.currency}`;
 }
 
 /** Parses what a user typed (either "," or "." as separator); null while empty or incomplete. */
