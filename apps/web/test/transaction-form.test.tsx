@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { TransactionForm } from '../components/transaction-form';
 import { keys } from '../lib/queries';
 import type { Transaction } from '../lib/types';
-import { accounts, renderApp } from './render';
+import { account, accounts, renderApp } from './render';
 
 const show = () => renderApp(<TransactionForm onDone={() => undefined} />);
 
@@ -233,5 +233,52 @@ describe('TransactionForm conversion', () => {
     expect(save).toBeDisabled();
     await user.selectOptions(screen.getByLabelText('To account'), 'Wallet');
     expect(save).toBeEnabled();
+  });
+});
+
+describe('TransactionForm account groups', () => {
+  const at = (id: string, name: string, type: string, createdAt: string) => ({
+    ...account(id, name),
+    type,
+    createdAt,
+  });
+  const seeded = [
+    at('00000000-0000-4000-8000-00000000000a', 'Late check', 'checking', '2026-03-01T00:00:00Z'),
+    at('00000000-0000-4000-8000-00000000000b', 'Zed', 'Zebra', '2026-01-01T00:00:00Z'),
+    at('00000000-0000-4000-8000-00000000000c', 'Early check', 'checking', '2026-02-01T00:00:00Z'),
+    at('00000000-0000-4000-8000-00000000000d', 'Purse', 'cash', '2026-04-01T00:00:00Z'),
+    at('00000000-0000-4000-8000-00000000000e', 'Ant', 'Ant farm', '2026-01-01T00:00:00Z'),
+  ];
+  const groups = (select: HTMLElement) =>
+    [...select.querySelectorAll('optgroup')].map((g) => [
+      g.label,
+      [...g.querySelectorAll('option')].map((o) => o.textContent),
+    ]);
+
+  it('groups by type in spec order, custom A->Z, oldest first inside a group', () => {
+    renderApp(<TransactionForm onDone={() => undefined} />, (client) =>
+      client.setQueryData(keys.accounts, seeded),
+    );
+    expect(groups(screen.getByLabelText('Account'))).toEqual([
+      ['Cash', ['Purse']],
+      ['Checking account', ['Early check', 'Late check']],
+      ['Ant farm', ['Ant']],
+      ['Zebra', ['Zed']],
+    ]);
+  });
+
+  it('groups the destination account and leaves out the source', async () => {
+    const user = userEvent.setup();
+    renderApp(<TransactionForm onDone={() => undefined} />, (client) =>
+      client.setQueryData(keys.accounts, seeded),
+    );
+    await user.click(screen.getByRole('tab', { name: 'Transfer' }));
+    await user.selectOptions(screen.getByLabelText('Account'), 'Early check');
+    expect(groups(screen.getByLabelText('To account'))).toEqual([
+      ['Cash', ['Purse']],
+      ['Checking account', ['Late check']],
+      ['Ant farm', ['Ant']],
+      ['Zebra', ['Zed']],
+    ]);
   });
 });

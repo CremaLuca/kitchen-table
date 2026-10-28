@@ -6,7 +6,7 @@ import { useAccounts, useCategories, useSettings } from '../lib/queries';
 import type { PendingTransaction } from '../lib/pending';
 import { Money } from './money';
 
-const NOTE_PREVIEW = 20;
+const NOTE_PREVIEW = 50;
 
 /** First characters of a note on one line, with an ellipsis when cut. */
 export function notePreview(notes: string | null): string {

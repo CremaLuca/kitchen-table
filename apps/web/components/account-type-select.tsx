@@ -3,12 +3,14 @@
 import {
   isBuiltinAccountType,
   ACCOUNT_TYPE_KEYS,
+  compareAccountTypes,
   normalizeAccountType,
 } from '@kitchen-table/domain';
 import { useTranslations } from 'next-intl';
+import type { ComponentProps } from 'react';
 import { useId, useState } from 'react';
 import { useAccounts } from '../lib/queries';
-import type { OwnerRef } from '../lib/types';
+import type { Account, OwnerRef } from '../lib/types';
 import { sameOwner } from './money';
 import { Input, Select } from './ui/input';
 
@@ -19,6 +21,35 @@ const MAX_LENGTH = 50;
 export function useAccountTypeLabel(): (type: string) => string {
   const t = useTranslations('accounts');
   return (type) => (isBuiltinAccountType(type) ? t(`types.${type}`) : type);
+}
+
+/** Account options grouped by type (spec order), oldest first inside a group; leading empty option. */
+export function AccountSelect({
+  accounts,
+  ...props
+}: { accounts: Account[] } & Omit<ComponentProps<typeof Select>, 'children'>) {
+  const labelOf = useAccountTypeLabel();
+  const byType = new Map<string, Account[]>();
+  for (const a of accounts) byType.set(a.type, [...(byType.get(a.type) ?? []), a]);
+  const createdOrder = (a: Account, b: Account) =>
+    Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id);
+  return (
+    <Select {...props}>
+      <option value="" />
+      {[...byType.keys()].sort(compareAccountTypes).map((type) => (
+        <optgroup key={type} label={labelOf(type)}>
+          {byType
+            .get(type)!
+            .sort(createdOrder)
+            .map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </Select>
+  );
 }
 
 /** Built-in types, the owner's custom types, and "Other…" for a new one. */

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_TYPE_KEYS, isBuiltinAccountType, normalizeAccountType } from '../src';
+import {
+  ACCOUNT_TYPE_KEYS,
+  compareAccountTypes,
+  isBuiltinAccountType,
+  normalizeAccountType,
+} from '../src';
 
 describe('account types', () => {
   it('knows built-in keys', () => {
@@ -17,5 +22,19 @@ describe('account types', () => {
 
   it('keeps custom types as typed, trimmed', () => {
     expect(normalizeAccountType('  Crypto ')).toBe('Crypto');
+  });
+
+  it('orders built-ins by spec, then custom A->Z', () => {
+    const shuffled = ['Zeta', 'lending', 'cash', 'Alpha', 'savings', 'checking'];
+    expect(shuffled.sort(compareAccountTypes)).toEqual([
+      'cash',
+      'checking',
+      'savings',
+      'lending',
+      'Alpha',
+      'Zeta',
+    ]);
+    expect(compareAccountTypes('benefits', 'Aaa')).toBeLessThan(0);
+    expect(compareAccountTypes('cash', 'cash')).toBe(0);
   });
 });

@@ -28,6 +28,7 @@ import type {
   TransactionType,
 } from '../lib/types';
 import { cn } from '../lib/utils';
+import { AccountSelect } from './account-type-select';
 import { AmountInput } from './amount-input';
 import { AutocompleteInput, TagInput } from './autocomplete-input';
 import { CategoryPicker } from './category-picker';
@@ -365,31 +366,21 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
       </Field>
 
       <Field label={t('account')}>
-        <Select autoFocus value={accountId} onChange={(e) => changeAccount(e.target.value)}>
-          <option value="" />
-          {visible.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </Select>
+        <AccountSelect
+          autoFocus
+          accounts={visible}
+          value={accountId}
+          onChange={(e) => changeAccount(e.target.value)}
+        />
       </Field>
 
       {type === 'transfer' && (
         <Field label={t('destinationAccount')}>
-          <Select
+          <AccountSelect
+            accounts={visible.filter((a) => a.id !== accountId)}
             value={destinationAccountId}
             onChange={(e) => setDestinationAccountId(e.target.value)}
-          >
-            <option value="" />
-            {visible
-              .filter((a) => a.id !== accountId)
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-          </Select>
+          />
         </Field>
       )}
 
