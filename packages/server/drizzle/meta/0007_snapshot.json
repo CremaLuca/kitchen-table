@@ -1,5 +1,5 @@
 {
-  "id": "57808797-ee9b-4f1b-927e-6dab5d12a9b9",
+  "id": "07158c0e-90e5-4cd7-a4ca-28b32b9ba86e",
   "prevId": "ffcfac0b-348b-45ab-a753-7e8cbcdcb317",
   "version": "7",
   "dialect": "postgresql",
@@ -2502,31 +2502,36 @@
           "name": "notify_shared_transaction",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": true
         },
         "notify_group_invite": {
           "name": "notify_group_invite",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": true
         },
         "notify_budget_exceeded": {
           "name": "notify_budget_exceeded",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": true
         },
         "notify_recurring_reminder": {
           "name": "notify_recurring_reminder",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": true
         },
         "notify_import_summary": {
           "name": "notify_import_summary",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": true
         },
         "updated_at": {
           "name": "updated_at",
