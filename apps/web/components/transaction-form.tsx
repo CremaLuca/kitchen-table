@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type MutableRefObject } from 'react';
 import type { LocalDate } from '@kitchen-table/domain';
 import { api, newId, unwrap } from '../lib/api';
 import { syncConversion, type ConversionField, type ConversionState } from '../lib/conversion';
@@ -50,11 +50,13 @@ export interface FormDefaults {
 interface Props {
   transaction?: PendingTransaction | undefined;
   defaults?: FormDefaults | undefined;
+  /** Kept current with whether a text-like input differs from its initial value. */
+  dirtyRef?: MutableRefObject<boolean> | undefined;
   onDone: () => void;
 }
 
 /** Add/edit form for every transaction type; the caller makes sure settings and reference data are loaded. */
-export function TransactionForm({ transaction, defaults, onDone }: Props) {
+export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Props) {
   const t = useTranslations('transaction');
   const tc = useTranslations('common');
   const errorText = useErrorText();
@@ -117,6 +119,29 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
   const [feeOpen, setFeeOpen] = useState(Boolean(transaction?.fee && BigInt(transaction.fee) > 0n));
   const me = useMe().data;
   const locale = useLocale();
+
+  const [initial] = useState(() => ({
+    amount: amount === null ? '' : String(amount),
+    fee: fee === null ? '' : String(fee),
+    rate: conversion.rate,
+    destination: conversion.destination === null ? '' : String(conversion.destination),
+    name,
+    notes,
+    tags: tags.join('\n'),
+  }));
+  const dirty =
+    (amount === null ? '' : String(amount)) !== initial.amount ||
+    target !== null ||
+    (fee === null ? '' : String(fee)) !== initial.fee ||
+    conversion.rate !== initial.rate ||
+    (conversion.destination === null ? '' : String(conversion.destination)) !==
+      initial.destination ||
+    name !== initial.name ||
+    notes !== initial.notes ||
+    tags.join('\n') !== initial.tags;
+  useEffect(() => {
+    if (dirtyRef) dirtyRef.current = dirty;
+  }, [dirtyRef, dirty]);
 
   const owner = accounts.find((a) => a.id === accountId);
   const precisionOf = useCurrencyPrecision(owner);
@@ -346,7 +371,12 @@ export function TransactionForm({ transaction, defaults, onDone }: Props) {
               onClick={() => changeType(tp)}
               className={cn(
                 'rounded-md border border-border px-1 py-2 text-xs font-medium',
-                type === tp && 'border-primary bg-primary text-primary-foreground',
+                type === tp &&
+                  (tp === 'expense'
+                    ? 'border-expense bg-expense text-background'
+                    : tp === 'earning'
+                      ? 'border-earning bg-earning text-background'
+                      : 'border-primary bg-primary text-primary-foreground'),
               )}
             >
               {t(`type.${tp}`)}

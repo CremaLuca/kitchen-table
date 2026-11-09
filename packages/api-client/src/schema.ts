@@ -5451,6 +5451,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transactions behind one statistics row, newest first
+         * @description Same filters as `/statistics`. A top-level `categoryId` includes its sub-categories, a sub-category only itself; omit it for uncategorized. For transfers the row shows the transfer, though only its fee counts in the total.
+         */
+        get: {
+            parameters: {
+                query: {
+                    currency: string;
+                    precision?: number | null;
+                    /** @description Calendar day, YYYY-MM-DD */
+                    from?: string;
+                    /** @description Calendar day, YYYY-MM-DD */
+                    to?: string;
+                    kind: "expense" | "earning";
+                    categoryId?: string;
+                    /** @description Comma-separated `user:<id>` / `group:<id>` to include. Omitted: everything you can read. Empty: only yourself. Owners you cannot read are ignored. */
+                    owners?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The transactions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatisticsTransactions"];
+                    };
+                };
+                /** @description Malformed request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. stale updatedAt or resource in use */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request is well-formed but violates a rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6284,6 +6388,9 @@ export interface components {
                     total: string;
                 }[];
             }[];
+        };
+        StatisticsTransactions: {
+            items: components["schemas"]["Transaction"][];
         };
     };
     responses: never;

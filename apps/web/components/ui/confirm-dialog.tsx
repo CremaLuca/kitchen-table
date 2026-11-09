@@ -11,6 +11,8 @@ interface ConfirmDialogProps {
   description: string;
   confirmLabel: string;
   pending?: boolean;
+  /** Focus the confirm button instead of the first control. */
+  autoFocusConfirm?: boolean;
   onConfirm: () => void;
 }
 
@@ -21,6 +23,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   pending,
+  autoFocusConfirm,
   onConfirm,
 }: ConfirmDialogProps) {
   const t = useTranslations('common');
@@ -28,7 +31,13 @@ export function ConfirmDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-2xl bg-background p-4 shadow-xl">
+        <Dialog.Content
+          onOpenAutoFocus={(e) => {
+            if (!autoFocusConfirm) return;
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-confirm]')?.focus();
+          }}
+          className="fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-2xl bg-background p-4 shadow-xl">
           <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
           <Dialog.Description className="text-sm text-muted-foreground">
             {description}
@@ -37,7 +46,7 @@ export function ConfirmDialog({
             <Dialog.Close asChild>
               <Button variant="outline">{t('cancel')}</Button>
             </Dialog.Close>
-            <Button variant="danger" disabled={pending} onClick={onConfirm}>
+            <Button variant="danger" data-confirm disabled={pending} onClick={onConfirm}>
               {confirmLabel}
             </Button>
           </div>

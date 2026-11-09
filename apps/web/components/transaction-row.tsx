@@ -42,10 +42,13 @@ export function TransactionRow({
   tx,
   onSelect,
   showDate = false,
+  hideAccount = false,
 }: {
   tx: PendingTransaction;
   onSelect: (tx: PendingTransaction) => void;
   showDate?: boolean;
+  /** Leave out the account name; transfers keep both. */
+  hideAccount?: boolean;
 }) {
   const t = useTranslations('transaction');
   const locale = useLocale();
@@ -61,7 +64,9 @@ export function TransactionRow({
   const subtitle = [
     tx.type === 'transfer'
       ? `${accountName(tx.accountId)} → ${accountName(tx.destinationAccountId)}`
-      : accountName(tx.accountId),
+      : hideAccount
+        ? ''
+        : accountName(tx.accountId),
     parent ? `${parent.name} / ${category?.name}` : category?.name,
     ...tx.tags.map((tag) => `#${tag}`),
   ]

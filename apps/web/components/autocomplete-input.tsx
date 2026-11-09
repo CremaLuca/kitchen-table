@@ -149,6 +149,7 @@ export function AutocompleteInput({
         <ul
           id={listId}
           role="listbox"
+          tabIndex={-1}
           aria-label={t('suggestions')}
           style={{ maxHeight }}
           className="absolute inset-x-0 bottom-full z-50 mb-1 flex flex-col-reverse overflow-y-auto rounded-lg border border-border bg-background py-1 shadow-lg"

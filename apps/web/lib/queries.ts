@@ -20,14 +20,22 @@ export const keys = {
   groupMembers: (id: string) => ['data', 'groups', id, 'members'] as const,
   groupInvites: (id: string) => ['data', 'groups', id, 'invites'] as const,
   calendar: (month: string, owners?: string) => ['data', 'calendar', month, owners] as const,
-  transactions: (from: string, to: string, owners?: string) =>
-    ['data', 'transactions', from, to, owners] as const,
+  transactions: (from: string, to: string, owners?: string, accountId?: string) =>
+    ['data', 'transactions', from, to, owners, accountId] as const,
   budget: (owner?: OwnerRef) => ['data', 'budget', owner?.ownerType, owner?.ownerId] as const,
   budgetStatus: (date: string, owner?: OwnerRef) =>
     ['data', 'budgetStatus', date, owner?.ownerType, owner?.ownerId] as const,
   statistics: (currency: string, from: string, to: string, owners?: string) =>
     ['data', 'statistics', currency, from, to, owners] as const,
   balances: (asOf: string, owners?: string) => ['data', 'balances', asOf, owners] as const,
+  statisticsTransactions: (
+    currency: string,
+    from: string,
+    to: string,
+    kind: string,
+    categoryId: string | null,
+    owners?: string,
+  ) => ['data', 'statisticsTransactions', currency, from, to, kind, categoryId, owners] as const,
   search: (q: string, owners?: string) => ['data', 'search', q, owners] as const,
   shares: ['data', 'shares'] as const,
   notifications: ['notifications'] as const,
@@ -123,10 +131,10 @@ export const useCalendar = (month: string) => {
   });
 };
 
-export const useTransactions = (from: string, to: string, enabled = true) => {
+export const useTransactions = (from: string, to: string, enabled = true, accountId?: string) => {
   const { param, ready } = useOwnerFilter();
   return useQuery({
-    queryKey: keys.transactions(from, to, param),
+    queryKey: keys.transactions(from, to, param, accountId),
     enabled: enabled && ready,
     queryFn: async () => {
       const items = [];
@@ -135,7 +143,14 @@ export const useTransactions = (from: string, to: string, enabled = true) => {
         const page = await unwrap(
           api.GET('/api/v1/transactions', {
             params: {
-              query: { from, to, limit: 200, ...ownersQuery(param), ...(cursor ? { cursor } : {}) },
+              query: {
+                from,
+                to,
+                limit: 200,
+                ...ownersQuery(param),
+                ...(accountId ? { accountId } : {}),
+                ...(cursor ? { cursor } : {}),
+              },
             },
           }),
         );
@@ -216,6 +231,46 @@ export const useStatistics = (currency: string, from: string, to: string, enable
   });
 };
 
+export const useStatisticsTransactions = (
+  input: {
+    currency: string;
+    from: string;
+    to: string;
+    kind: 'expense' | 'earning';
+    categoryId: string | null;
+  } | null,
+) => {
+  const { param, ready } = useOwnerFilter();
+  return useQuery({
+    queryKey: input
+      ? keys.statisticsTransactions(
+          input.currency,
+          input.from,
+          input.to,
+          input.kind,
+          input.categoryId,
+          param,
+        )
+      : ['data', 'statisticsTransactions'],
+    enabled: input !== null && ready,
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/statistics/transactions', {
+          params: {
+            query: {
+              currency: input!.currency,
+              from: input!.from,
+              to: input!.to,
+              kind: input!.kind,
+              ...(input!.categoryId ? { categoryId: input!.categoryId } : {}),
+              ...ownersQuery(param),
+            },
+          },
+        }),
+      ),
+  });
+};
+
 export const useBalances = (asOf: string) => {
   const { param, ready } = useOwnerFilter();
   return useQuery({
@@ -285,6 +340,7 @@ const TRANSACTION_DERIVED = new Set([
   'transactions',
   'budgetStatus',
   'statistics',
+  'statisticsTransactions',
   'balances',
   'search',
   'suggestions',

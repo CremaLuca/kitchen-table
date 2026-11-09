@@ -1,6 +1,6 @@
 'use client';
 
-import { EyeOff, Plus, SlidersHorizontal } from 'lucide-react';
+import { Diff, EyeOff, Plus, Settings } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { addDays, compareAccountTypes } from '@kitchen-table/domain';
@@ -9,6 +9,7 @@ import { ownerKey, useOwnerFilter } from '../lib/owner-filter-context';
 import { useAccounts, useBalances, useSettings } from '../lib/queries';
 import type { Account } from '../lib/types';
 import { AccountSheet } from './account-sheet';
+import { AccountTransactionsSheet } from './account-transactions-sheet';
 import { useAccountTypeLabel } from './account-type-select';
 import { Money } from './money';
 import { useTransactionEditor } from './transaction-editor';
@@ -27,6 +28,7 @@ function Loaded({ timeZone }: { timeZone: string }) {
   const today = todayIn(timeZone);
   const [asOf, setAsOf] = useState(() => addDays(today, 30));
   const [editing, setEditing] = useState<{ account: Account | null } | null>(null);
+  const [listing, setListing] = useState<Account | null>(null);
   const openEditor = useTransactionEditor();
   const { selected } = useOwnerFilter();
   const accountsQuery = useAccounts();
@@ -93,28 +95,41 @@ function Loaded({ timeZone }: { timeZone: string }) {
             <article
               key={a.id}
               aria-label={a.name}
-              className="flex flex-col gap-1 rounded-lg border border-border p-3"
+              className="relative flex flex-col gap-1 rounded-lg border border-border p-3"
             >
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="flex flex-1 items-center gap-2 text-left font-medium"
-                  onClick={() => setEditing({ account: a })}
+                  className="flex flex-1 items-center gap-2 text-left font-medium after:absolute after:inset-0"
+                  onClick={() => setListing(a)}
                 >
                   {a.name}
                   {a.hidden && (
                     <EyeOff className="size-4 text-muted-foreground" aria-label={t('hidden')} />
                   )}
                 </button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('adjust')}
-                  title={t('adjust')}
-                  onClick={() => openEditor({ defaults: { type: 'adjustment', accountId: a.id } })}
-                >
-                  <SlidersHorizontal className="size-4" />
-                </Button>
+                <div className="relative z-10 flex items-center">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('settings')}
+                    title={t('settings')}
+                    onClick={() => setEditing({ account: a })}
+                  >
+                    <Settings className="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('adjust')}
+                    title={t('adjust')}
+                    onClick={() =>
+                      openEditor({ defaults: { type: 'adjustment', accountId: a.id } })
+                    }
+                  >
+                    <Diff className="size-4" />
+                  </Button>
+                </div>
               </div>
               {balanceOf(a.id).map((b) => (
                 <BalanceLine key={`${b.currency}|${b.precision ?? ''}`} b={b} />
@@ -129,6 +144,7 @@ function Loaded({ timeZone }: { timeZone: string }) {
         onOpenChange={(o) => !o && setEditing(null)}
         account={editing?.account ?? null}
       />
+      <AccountTransactionsSheet account={listing} onClose={() => setListing(null)} />
     </div>
   );
 }

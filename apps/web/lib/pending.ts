@@ -75,6 +75,8 @@ export function fromInput(
 interface Overlay {
   /** Local-date window; unsaved creates inside it are added to the list. */
   range?: { from: string; to: string };
+  /** Keep only transactions of this account (as source or destination). */
+  accountId?: string;
   timeZone: string;
 }
 
@@ -85,7 +87,7 @@ interface Overlay {
 export function overlayPending(
   items: Transaction[],
   writes: QueuedWrite[],
-  { range, timeZone }: Overlay,
+  { range, accountId, timeZone }: Overlay,
 ): PendingTransaction[] {
   if (writes.length === 0) return items;
   const left = new Map(writes.map((w) => [w.id, w]));
@@ -94,6 +96,8 @@ export function overlayPending(
     const day = localDateOf(new Date(iso), timeZone);
     return day >= range.from && day <= range.to;
   };
+  const inAccount = (tx: Transaction) =>
+    !accountId || tx.accountId === accountId || tx.destinationAccountId === accountId;
   const out: PendingTransaction[] = [];
   for (const tx of items) {
     const w = left.get(tx.id);
@@ -101,14 +105,14 @@ export function overlayPending(
     if (!w) out.push(tx);
     else if (!w.delete) {
       const merged = fromInput(tx.id, w.transaction, tx, w.clientUpdatedAt);
-      if (inRange(merged.occurredAt)) out.push(merged);
+      if (inRange(merged.occurredAt) && inAccount(merged)) out.push(merged);
     }
   }
   if (range) {
     for (const w of left.values()) {
       if (w.delete) continue;
       const created = fromInput(w.id, w.transaction, undefined, w.clientUpdatedAt);
-      if (inRange(created.occurredAt)) out.push(created);
+      if (inRange(created.occurredAt) && inAccount(created)) out.push(created);
     }
   }
   return out.sort(
@@ -121,6 +125,7 @@ export function overlayPending(
 export function usePendingOverlay(
   items: Transaction[] | undefined,
   range?: { from: string; to: string },
+  accountId?: string,
 ): PendingTransaction[] | undefined {
   const writes = usePendingWrites();
   const timeZone = useSettings().data?.timezone ?? 'UTC';
@@ -132,7 +137,8 @@ export function usePendingOverlay(
       overlayPending(items, writes, {
         timeZone,
         ...(from !== undefined && to !== undefined ? { range: { from, to } } : {}),
+        ...(accountId ? { accountId } : {}),
       }),
-    [items, writes, timeZone, from, to],
+    [items, writes, timeZone, from, to, accountId],
   );
 }

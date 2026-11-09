@@ -17,29 +17,37 @@ export interface Statistics {
   expenses: CategoryTotal[];
 }
 
-/** Sums by top-level category (sub-categories folded in) for one currency and date range. */
-export function categoryStatistics(input: {
+interface StatisticsInput {
   txs: Iterable<TransactionRecord>;
   categories: Iterable<CategoryNode>;
   currency: string;
   from: LocalDate;
   to: LocalDate;
   timeZone: string;
-}): Statistics {
+}
+
+export type StatisticsKind = 'earning' | 'expense';
+
+interface Classified {
+  tx: TransactionRecord;
+  kind: StatisticsKind;
+  amount: bigint;
+  /** Top-level category id, `FEES_KEY`, or null. */
+  top: string | null;
+  /** Sub-category id when the transaction sits in one. */
+  child: string | null;
+}
+
+/** Each in-scope transaction with the statistics group it counts toward (one or two entries). */
+function* classify(input: StatisticsInput): Generator<Classified> {
   const nodes = new Map<string, CategoryNode>();
   for (const c of input.categories) nodes.set(c.id, c);
 
-  type Acc = { total: bigint; children: Map<string, bigint> };
-  const earnings = new Map<string | null, Acc>();
-  const expenses = new Map<string | null, Acc>();
-
-  const bump = (target: Map<string | null, Acc>, categoryId: string | null, amount: bigint) => {
+  const place = (categoryId: string | null) => {
     const node = categoryId ? nodes.get(categoryId) : undefined;
-    const top = node?.parentId ? node.parentId : categoryId;
-    let acc = target.get(top);
-    if (!acc) target.set(top, (acc = { total: 0n, children: new Map() }));
-    acc.total += amount;
-    if (node?.parentId) acc.children.set(node.id, (acc.children.get(node.id) ?? 0n) + amount);
+    return node?.parentId
+      ? { top: node.parentId, child: node.id }
+      : { top: categoryId, child: null };
   };
 
   for (const tx of input.txs) {
@@ -47,9 +55,30 @@ export function categoryStatistics(input: {
     if (day < input.from || day > input.to) continue;
     if (tx.currency !== input.currency) continue;
     const { earning, expense } = flowOf(tx);
-    if (earning > 0n) bump(earnings, tx.categoryId ?? null, earning);
-    if (expense > 0n)
-      bump(expenses, tx.type === 'transfer' ? FEES_KEY : (tx.categoryId ?? null), expense);
+    if (earning > 0n) yield { tx, kind: 'earning', amount: earning, ...place(tx.categoryId ?? null) };
+    if (expense > 0n) {
+      yield {
+        tx,
+        kind: 'expense',
+        amount: expense,
+        ...place(tx.type === 'transfer' ? FEES_KEY : (tx.categoryId ?? null)),
+      };
+    }
+  }
+}
+
+/** Sums by top-level category (sub-categories folded in) for one currency and date range. */
+export function categoryStatistics(input: StatisticsInput): Statistics {
+  type Acc = { total: bigint; children: Map<string, bigint> };
+  const earnings = new Map<string | null, Acc>();
+  const expenses = new Map<string | null, Acc>();
+
+  for (const { kind, amount, top, child } of classify(input)) {
+    const target = kind === 'earning' ? earnings : expenses;
+    let acc = target.get(top);
+    if (!acc) target.set(top, (acc = { total: 0n, children: new Map() }));
+    acc.total += amount;
+    if (child) acc.children.set(child, (acc.children.get(child) ?? 0n) + amount);
   }
 
   const finish = (m: Map<string | null, Acc>): CategoryTotal[] =>
@@ -64,4 +93,20 @@ export function categoryStatistics(input: {
       .sort((a, b) => (a.total < b.total ? 1 : a.total > b.total ? -1 : 0));
 
   return { earnings: finish(earnings), expenses: finish(expenses) };
+}
+
+/**
+ * Ids of the transactions behind one statistics row, so a list matches the clicked total.
+ * `categoryKey` is a top-level id, `FEES_KEY` or null (uncategorized); `childId` narrows to one sub-category.
+ */
+export function statisticsTransactionIds(
+  input: StatisticsInput & { kind: StatisticsKind; categoryKey: string | null; childId?: string },
+): string[] {
+  const ids = new Set<string>();
+  for (const c of classify(input)) {
+    if (c.kind !== input.kind || c.top !== input.categoryKey) continue;
+    if (input.childId !== undefined && c.child !== input.childId) continue;
+    ids.add(c.tx.id);
+  }
+  return [...ids];
 }

@@ -310,6 +310,10 @@ const crossUser: Record<string, () => Promise<void>> = {
     const r = await bob.get('/api/v1/statistics?currency=EUR');
     expect(r.body).toMatchObject({ expenses: [], earnings: [] });
   },
+  'GET /api/v1/statistics/transactions': async () => {
+    const r = await bob.get('/api/v1/statistics/transactions?currency=EUR&kind=expense');
+    expect(r.body).toEqual({ items: [] });
+  },
 
   'GET /api/v1/groups': async () => noLeak(await bob.get('/api/v1/groups')),
   'POST /api/v1/groups': async () => {

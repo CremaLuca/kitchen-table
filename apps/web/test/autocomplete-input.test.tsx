@@ -48,6 +48,14 @@ describe('AutocompleteInput', () => {
     expect(screen.getByRole('listbox', { name: 'Suggestions' })).toBeInTheDocument();
   });
 
+  it('keeps the suggestion list out of the tab order', async () => {
+    const user = userEvent.setup();
+    renderApp(<NameField />);
+    await user.click(screen.getByLabelText('Name'));
+    await screen.findAllByRole('option');
+    expect(screen.getByRole('listbox')).toHaveAttribute('tabindex', '-1');
+  });
+
   it('keeps the old list while the next request is pending', async () => {
     const user = userEvent.setup();
     renderApp(<NameField />);

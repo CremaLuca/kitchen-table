@@ -103,7 +103,10 @@ test('custom account types are reused and grouped', async ({ page }) => {
 
   // Remove them so later flows see only Main and Wallet.
   for (const name of ['Coins', 'Tokens']) {
-    await page.getByRole('button', { name, exact: true }).click();
+    await page
+      .getByRole('article', { name })
+      .getByRole('button', { name: 'Account settings' })
+      .click();
     dialog = sheet(page, 'Edit account');
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await dialog.getByRole('button', { name: 'Confirm delete' }).click();

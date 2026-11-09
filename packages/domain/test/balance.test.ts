@@ -7,6 +7,7 @@ import {
   computeBalances,
   dailyTotals,
   netWorth,
+  statisticsTransactionIds,
   type TransactionRecord,
 } from '../src';
 
@@ -151,5 +152,58 @@ describe('categoryStatistics', () => {
       { key: FEES_KEY, total: 40n, children: [] },
     ]);
     expect(stats.earnings).toEqual([{ key: null, total: 7n, children: [] }]);
+  });
+});
+
+describe('statisticsTransactionIds', () => {
+  const txs = [
+    tx({ id: '1', type: 'expense', categoryId: 'food' }),
+    tx({ id: '2', type: 'expense', categoryId: 'groceries', amount: 3000n }),
+    tx({ id: '3', type: 'expense', categoryId: 'food', currency: 'USD' }),
+    tx({ id: '4', type: 'transfer', destinationAccountId: 'a2', fee: 40n }),
+    tx({ id: '5', type: 'adjustment', amount: 99999n }),
+    tx({ id: '6', type: 'earning', amount: 7n, categoryId: null }),
+    tx({ id: '7', type: 'expense', occurredAt: at('2026-01-01T00:00:00Z') }),
+    tx({ id: '8', type: 'expense', categoryId: null, amount: 5n }),
+  ];
+  const base = {
+    txs,
+    categories: [
+      { id: 'food', parentId: null },
+      { id: 'groceries', parentId: 'food' },
+    ],
+    currency: 'EUR',
+    from: '2026-10-01',
+    to: '2026-10-31',
+    timeZone: 'UTC',
+  };
+  const ids = (extra: { kind: 'expense' | 'earning'; categoryKey: string | null; childId?: string }) =>
+    statisticsTransactionIds({ ...base, ...extra }).sort();
+
+  it('a top-level row includes its sub-categories', () => {
+    expect(ids({ kind: 'expense', categoryKey: 'food' })).toEqual(['1', '2']);
+  });
+
+  it('a sub-category row lists only itself', () => {
+    expect(ids({ kind: 'expense', categoryKey: 'food', childId: 'groceries' })).toEqual(['2']);
+  });
+
+  it('groups transfer fees, uncategorized and earnings', () => {
+    expect(ids({ kind: 'expense', categoryKey: FEES_KEY })).toEqual(['4']);
+    expect(ids({ kind: 'expense', categoryKey: null })).toEqual(['8']);
+    expect(ids({ kind: 'earning', categoryKey: null })).toEqual(['6']);
+  });
+
+  it('sums of the listed transactions match the category total', () => {
+    const stats = categoryStatistics(base);
+    const byId = new Map(txs.map((t) => [t.id, t]));
+    for (const g of stats.expenses) {
+      const listed = ids({ kind: 'expense', categoryKey: g.key });
+      const sum = listed.reduce((s, id) => {
+        const t = byId.get(id)!;
+        return s + (t.type === 'transfer' ? (t.fee ?? 0n) : t.amount);
+      }, 0n);
+      expect(sum).toBe(g.total);
+    }
   });
 });

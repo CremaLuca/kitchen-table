@@ -8,20 +8,22 @@ import {
   localDateOf,
   netWorth,
   startOfLocalDay,
+  statisticsTransactionIds,
   type Calendar,
   type LocalDate,
   type Statistics,
+  type StatisticsKind,
   type TransactionRecord,
   type Weekday,
 } from '@kitchen-table/domain';
-import { and, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { Actor } from '../authz';
 import type { ServiceContext } from '../context';
 import { categories, transactions } from '../db/schema';
 import { listAccounts, type AccountRow } from './accounts';
 import { ensureMaterialized, maxDate } from './recurrence';
 import { getUserSettings } from './settings';
-import { toRecord } from './transactions';
+import { hydrate, toRecord, type TransactionDto } from './transactions';
 import { readableCategories } from './visibility';
 import { currencyKeys, type CurrencyKeys } from './precision';
 
@@ -245,16 +247,15 @@ export interface StatisticsResult {
   feesCategoryId: string | null;
 }
 
-export async function getStatistics(
-  ctx: ServiceContext,
-  actor: Actor,
-  input: {
-    currency: string;
-    precision?: number | undefined;
-    from?: LocalDate | undefined;
-    to?: LocalDate | undefined;
-  },
-): Promise<StatisticsResult> {
+interface StatisticsRange {
+  currency: string;
+  precision?: number | undefined;
+  from?: LocalDate | undefined;
+  to?: LocalDate | undefined;
+}
+
+/** What `getStatistics` and `getStatisticsTransactions` both compute over, so lists match totals. */
+async function loadStatisticsInput(ctx: ServiceContext, actor: Actor, input: StatisticsRange) {
   const { timezone } = await getUserSettings(ctx.db, actor.userId);
   const today = localDateOf(ctx.now(), timezone);
   const to = input.to ?? today;
@@ -276,16 +277,53 @@ export async function getStatistics(
   );
   const cats = await ctx.db.select().from(categories).where(readableCategories(actor));
   const key = keys.keyOfCode(input.currency, input.precision);
-  const stats = categoryStatistics({
+  const calc = {
     txs,
     categories: cats.map((c) => ({ id: c.id, parentId: c.parentId, systemKey: c.systemKey })),
     currency: key,
     from,
     to,
     timeZone: timezone,
-  });
+  };
   const feesCategoryId = cats.find((c) => c.systemKey === 'fees')?.id ?? null;
-  return { ...keys.split(key), from, to, stats, feesCategoryId };
+  return { calc, keys, key, feesCategoryId };
+}
+
+export async function getStatistics(
+  ctx: ServiceContext,
+  actor: Actor,
+  input: StatisticsRange,
+): Promise<StatisticsResult> {
+  const { calc, keys, key, feesCategoryId } = await loadStatisticsInput(ctx, actor, input);
+  const stats = categoryStatistics(calc);
+  return { ...keys.split(key), from: calc.from, to: calc.to, stats, feesCategoryId };
+}
+
+/**
+ * The transactions behind one statistics row, newest first. `categoryId` null = uncategorized;
+ * a top-level id includes its sub-categories, a sub-category id only itself.
+ */
+export async function getStatisticsTransactions(
+  ctx: ServiceContext,
+  actor: Actor,
+  input: StatisticsRange & { kind: StatisticsKind; categoryId?: string | undefined },
+): Promise<TransactionDto[]> {
+  const { calc, feesCategoryId } = await loadStatisticsInput(ctx, actor, input);
+  const node = calc.categories.find((c) => c.id === input.categoryId);
+  const isFees = input.kind === 'expense' && input.categoryId === feesCategoryId && !!feesCategoryId;
+  const ids = statisticsTransactionIds({
+    ...calc,
+    kind: input.kind,
+    categoryKey: isFees ? FEES_KEY : (node?.parentId ?? input.categoryId ?? null),
+    ...(node?.parentId ? { childId: node.id } : {}),
+  });
+  if (ids.length === 0) return [];
+  const rows = await ctx.db
+    .select()
+    .from(transactions)
+    .where(inArray(transactions.id, ids))
+    .orderBy(desc(transactions.occurredAt), desc(transactions.id));
+  return hydrate(ctx.db, rows);
 }
 
 export { FEES_KEY };

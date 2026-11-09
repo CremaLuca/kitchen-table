@@ -1,16 +1,19 @@
 'use client';
 
-import { ChevronDown, ChevronRight, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
+import { monthOf } from '../lib/calendar';
 import { todayIn } from '../lib/datetime';
 import { useBudget, useBudgetStatus, useCategories, useSettings } from '../lib/queries';
 import type { BudgetStatus, Owner } from '../lib/types';
 import { BudgetBar } from './budget-bar';
 import { BudgetEditor } from './budget-editor';
 import { Money } from './money';
+import { MonthPicker } from './month-picker';
 import { OwnerSelect, useOwnerChoice } from './owner-select';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
 import { QueryError } from './query-error';
 
 type Row = BudgetStatus['rows'][number];
@@ -34,8 +37,13 @@ function Loaded({ owner, switcher }: { owner: Owner; switcher: ReactNode }) {
   const locale = useLocale();
   const timeZone = useSettings().data?.timezone;
   const budget = useBudget(owner);
+  const yearly = budget.data?.periodicity === 'yearly';
+  // Month `YYYY-MM` or year `YYYY` the user picked; unset means the current period.
+  const [picked, setPicked] = useState<string | null>(null);
+  const today = timeZone ? todayIn(timeZone) : '';
+  const period = picked ?? (yearly ? today.slice(0, 4) : monthOf(today));
   const status = useBudgetStatus(
-    timeZone ? todayIn(timeZone) : '',
+    !today ? '' : yearly ? `${period.slice(0, 4)}-01-01` : `${period.slice(0, 7)}-01`,
     !!timeZone && !!budget.data,
     owner,
   );
@@ -82,6 +90,9 @@ function Loaded({ owner, switcher }: { owner: Owner; switcher: ReactNode }) {
       </div>
 
       {budget.data === null && <p className="text-sm text-muted-foreground">{t('none')}</p>}
+      {budget.data && today && (
+        <PeriodPicker yearly={yearly} value={period} onChange={setPicked} />
+      )}
       {(budget.error ?? status.error) && (
         <QueryError
           error={budget.error ?? status.error}
@@ -186,6 +197,50 @@ function BudgetRow({
           {t('remaining')}: <Money amount={row.remaining} currency={row.currency} />
         </p>
       )}
+    </div>
+  );
+}
+
+function PeriodPicker({
+  yearly,
+  value,
+  onChange,
+}: {
+  yearly: boolean;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const t = useTranslations('budget');
+  if (!yearly) return <MonthPicker month={value} onChange={onChange} />;
+  const year = Number(value);
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('previousYear')}
+        onClick={() => onChange(String(year - 1))}
+      >
+        <ChevronLeft className="size-5" />
+      </Button>
+      <h2 className="flex-1 text-center text-lg font-semibold">{year}</h2>
+      <Input
+        type="number"
+        aria-label={t('pickYear')}
+        min={1900}
+        max={9999}
+        value={year}
+        onChange={(e) => /^\d{4}$/.test(e.target.value) && onChange(e.target.value)}
+        className="w-28"
+      />
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('nextYear')}
+        onClick={() => onChange(String(year + 1))}
+      >
+        <ChevronRight className="size-5" />
+      </Button>
     </div>
   );
 }

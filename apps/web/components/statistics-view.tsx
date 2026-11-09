@@ -2,6 +2,7 @@
 
 import { formatAmount } from '@kitchen-table/domain';
 import { useLocale, useTranslations } from 'next-intl';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { todayIn } from '../lib/datetime';
@@ -16,6 +17,7 @@ import {
 } from '../lib/queries';
 import type { Statistics } from '../lib/types';
 import { cn } from '../lib/utils';
+import { CategoryTransactionsSheet, type CategoryTarget } from './category-transactions-sheet';
 import { CurrencySelect, Money, useCurrencyPrecision } from './money';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -81,6 +83,7 @@ function Loaded({
     presetRange('thisMonth', today, firstWeekday),
   );
   const { data, error, refetch } = useStatistics(currency, range.from, range.to);
+  const [target, setTarget] = useState<CategoryTarget | null>(null);
 
   const pick = (p: RangePreset) => {
     setPreset(p);
@@ -143,32 +146,47 @@ function Loaded({
         <div className="grid gap-6 md:grid-cols-2">
           <CategoryPie
             title={t('expenses')}
+            kind="expense"
             groups={data.expenses}
             currency={currency}
             precision={data.precision}
+            onSelect={setTarget}
           />
           <CategoryPie
             title={t('earnings')}
+            kind="earning"
             groups={data.earnings}
             currency={currency}
             precision={data.precision}
+            onSelect={setTarget}
           />
         </div>
       )}
+      <CategoryTransactionsSheet
+        target={target}
+        currency={currency}
+        from={range.from}
+        to={range.to}
+        onClose={() => setTarget(null)}
+      />
     </div>
   );
 }
 
 function CategoryPie({
   title,
+  kind,
   groups,
   currency,
   precision: given,
+  onSelect,
 }: {
   title: string;
+  kind: CategoryTarget['kind'];
   groups: Group[];
   currency: string;
   precision?: number | undefined;
+  onSelect: (target: CategoryTarget) => void;
 }) {
   const t = useTranslations('statistics');
   const locale = useLocale();
@@ -224,24 +242,55 @@ function CategoryPie({
           <ul className="flex flex-col">
             {slices.map((s) => (
               <li key={s.key}>
-                <button
-                  type="button"
-                  disabled={s.group.children.length === 0}
-                  aria-expanded={s.group.children.length > 0 ? open === s.key : undefined}
-                  onClick={() => setOpen(open === s.key ? null : s.key)}
-                  className="flex w-full items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted"
-                >
-                  <span className="size-3 rounded-full" style={{ background: s.color }} />
-                  <span className="flex-1 text-left">{s.name}</span>
-                  <span className="text-xs text-muted-foreground">{percent(s.group.total)}</span>
-                  <Money amount={s.group.total} currency={currency} precision={given} />
-                </button>
+                <div className="flex items-center">
+                  {s.group.children.length > 0 ? (
+                    <button
+                      type="button"
+                      aria-expanded={open === s.key}
+                      aria-label={t('expand', { name: s.name })}
+                      onClick={() => setOpen(open === s.key ? null : s.key)}
+                      className="rounded p-1 hover:bg-muted"
+                    >
+                      {open === s.key ? (
+                        <ChevronDown className="size-4" />
+                      ) : (
+                        <ChevronRight className="size-4" />
+                      )}
+                    </button>
+                  ) : (
+                    <span className="size-6" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelect({ name: s.name, kind, categoryId: s.group.categoryId })
+                    }
+                    className="flex flex-1 items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted"
+                  >
+                    <span className="size-3 rounded-full" style={{ background: s.color }} />
+                    <span className="flex-1 text-left">{s.name}</span>
+                    <span className="text-xs text-muted-foreground">{percent(s.group.total)}</span>
+                    <Money amount={s.group.total} currency={currency} precision={given} />
+                  </button>
+                </div>
                 {open === s.key && (
                   <ul className="ml-7 flex flex-col">
                     {s.group.children.map((c) => (
-                      <li key={c.categoryId} className="flex gap-2 py-0.5 text-xs">
-                        <span className="flex-1">{nameOf(c.categoryId)}</span>
-                        <Money amount={c.total} currency={currency} precision={given} />
+                      <li key={c.categoryId}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSelect({
+                              name: nameOf(c.categoryId),
+                              kind,
+                              categoryId: c.categoryId,
+                            })
+                          }
+                          className="flex w-full gap-2 rounded px-1 py-0.5 text-xs hover:bg-muted"
+                        >
+                          <span className="flex-1 text-left">{nameOf(c.categoryId)}</span>
+                          <Money amount={c.total} currency={currency} precision={given} />
+                        </button>
                       </li>
                     ))}
                   </ul>

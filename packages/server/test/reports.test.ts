@@ -194,6 +194,20 @@ describe('statistics', () => {
     expect(s.earnings).toEqual([{ categoryId: cat['Salary'], total: '7000', children: [] }]);
   });
 
+  it('lists the transactions behind a row, newest first, for a parent, a child, fees and a kind', async () => {
+    const q = '/api/v1/statistics/transactions?currency=EUR&from=2026-10-01&to=2026-10-25';
+    const idsOf = async (extra: string) =>
+      ((await bob.get(`${q}&${extra}`)).body.items as { id: string }[]).map((i) => i.id);
+    expect(await idsOf(`kind=expense&categoryId=${cat['Food & drinks']}`)).toEqual([
+      ids.pizza,
+      ids.grocery,
+    ]);
+    expect(await idsOf(`kind=expense&categoryId=${cat['Groceries']}`)).toEqual([ids.grocery]);
+    expect(await idsOf(`kind=expense&categoryId=${cat['Fees']}`)).toEqual([ids.fee]);
+    expect(await idsOf(`kind=earning&categoryId=${cat['Salary']}`)).toEqual([ids.salary]);
+    expect(await idsOf('kind=expense')).toEqual([]);
+  });
+
   it('is per currency and defaults to this month up to today', async () => {
     const usd = (await bob.get('/api/v1/statistics?currency=USD')).body;
     expect(usd).toMatchObject({ from: '2026-10-01', to: '2026-10-25', expenses: [], earnings: [] });

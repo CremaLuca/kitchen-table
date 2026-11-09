@@ -1,6 +1,5 @@
 'use client';
 
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, type KeyboardEvent, type TouchEvent } from 'react';
 import {
@@ -17,10 +16,10 @@ import { usePendingOverlay } from '../lib/pending';
 import type { Amount, Calendar } from '../lib/types';
 import { cn } from '../lib/utils';
 import { Money } from './money';
+import { MonthPicker } from './month-picker';
 import { useTransactionEditor } from './transaction-editor';
 import { TransactionRow } from './transaction-row';
 import { Button } from './ui/button';
-import { Input } from './ui/input';
 import { Sheet } from './ui/sheet';
 
 const SWIPE_PX = 60;
@@ -33,7 +32,6 @@ export function CalendarView({
   month: string;
   onMonthChange: (month: string) => void;
 }) {
-  const t = useTranslations('calendar');
   const locale = useLocale();
   const { data } = useCalendar(month);
   const [day, setDay] = useState<string | null>(null);
@@ -73,34 +71,7 @@ export function CalendarView({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('previous')}
-          onClick={() => onMonthChange(shiftMonth(month, -1))}
-        >
-          <ChevronLeft className="size-5" />
-        </Button>
-        <h1 className="flex-1 text-center text-lg font-semibold capitalize">
-          {monthLabel(month, locale)}
-        </h1>
-        <Input
-          type="month"
-          aria-label={t('pickMonth')}
-          value={month}
-          onChange={(e) => e.target.value && onMonthChange(e.target.value)}
-          className="w-40"
-        />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('next')}
-          onClick={() => onMonthChange(shiftMonth(month, 1))}
-        >
-          <ChevronRight className="size-5" />
-        </Button>
-      </div>
+      <MonthPicker month={month} onChange={onMonthChange} heading="h1" />
 
       {data && <Totals totals={data.totals} />}
 

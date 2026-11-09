@@ -2,10 +2,11 @@
 
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { useAccounts, useCategories, useCurrencies, useSettings } from '../lib/queries';
 import type { PendingTransaction } from '../lib/pending';
 import { TransactionForm, type FormDefaults } from './transaction-form';
+import { ConfirmDialog } from './ui/confirm-dialog';
 import { Sheet } from './ui/sheet';
 
 interface OpenOptions {
@@ -23,11 +24,18 @@ export const useTransactionEditor = () => useContext(Context);
 export function TransactionEditorProvider({ children }: { children: ReactNode }) {
   const t = useTranslations('transaction');
   const [target, setTarget] = useState<(OpenOptions & { key: number }) | null>(null);
-  const open = useCallback(
-    (options: OpenOptions = {}) => setTarget({ ...options, key: Date.now() }),
-    [],
-  );
-  const close = useCallback(() => setTarget(null), []);
+  const [discarding, setDiscarding] = useState(false);
+  const dirty = useRef(false);
+  const open = useCallback((options: OpenOptions = {}) => {
+    dirty.current = false;
+    setTarget({ ...options, key: Date.now() });
+  }, []);
+  const close = useCallback(() => {
+    setDiscarding(false);
+    setTarget(null);
+  }, []);
+  // Closing by X, Esc, backdrop or back asks first when typed input would be lost.
+  const requestClose = () => (dirty.current ? setDiscarding(true) : close());
   const value = useMemo(() => open, [open]);
 
   return (
@@ -35,19 +43,29 @@ export function TransactionEditorProvider({ children }: { children: ReactNode })
       {children}
       <Sheet
         open={target !== null}
-        onOpenChange={(o) => !o && close()}
+        onOpenChange={(o) => !o && requestClose()}
         title={target?.transaction ? t('edit') : t('add')}
-        {...(target?.back ? { onBack: close } : {})}
+        {...(target?.back ? { onBack: requestClose } : {})}
       >
         {target && (
           <EditorBody
             key={target.key}
             {...(target.transaction ? { transaction: target.transaction } : {})}
             {...(target.defaults ? { defaults: target.defaults } : {})}
+            dirtyRef={dirty}
             onDone={close}
           />
         )}
       </Sheet>
+      <ConfirmDialog
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title={t('discard.title')}
+        description={t('discard.description')}
+        confirmLabel={t('discard.confirm')}
+        autoFocusConfirm
+        onConfirm={close}
+      />
     </Context.Provider>
   );
 }
@@ -55,8 +73,9 @@ export function TransactionEditorProvider({ children }: { children: ReactNode })
 function EditorBody({
   transaction,
   defaults,
+  dirtyRef,
   onDone,
-}: Omit<OpenOptions, 'back'> & { onDone: () => void }) {
+}: Omit<OpenOptions, 'back'> & { dirtyRef: MutableRefObject<boolean>; onDone: () => void }) {
   const t = useTranslations();
   const settings = useSettings();
   const accounts = useAccounts();
@@ -76,5 +95,12 @@ function EditorBody({
       </p>
     );
   }
-  return <TransactionForm transaction={transaction} defaults={defaults} onDone={onDone} />;
+  return (
+    <TransactionForm
+      transaction={transaction}
+      defaults={defaults}
+      dirtyRef={dirtyRef}
+      onDone={onDone}
+    />
+  );
 }

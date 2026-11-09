@@ -81,6 +81,11 @@
     "targetBalance": "Saldo desiderato",
     "deleteConfirm": "Conferma eliminazione",
     "pending": "In attesa di sincronizzazione",
+    "discard": {
+      "title": "Scartare le modifiche?",
+      "description": "Quanto inserito andrà perso.",
+      "confirm": "Sì, scarta"
+    },
     "created": "Creata il {date}",
     "createdBy": "Creata il {date} da {username}",
     "repeat": {
@@ -137,6 +142,9 @@
     "subCategory": "Sottocategoria",
     "accounts": "Conti",
     "allAccounts": "Tutti i conti",
+    "previousYear": "Anno precedente",
+    "nextYear": "Anno successivo",
+    "pickYear": "Scegli l'anno",
     "delete": "Elimina budget"
   },
   "statistics": {
@@ -155,7 +163,10 @@
     "expenses": "Spese",
     "earnings": "Entrate",
     "uncategorized": "Senza categoria",
-    "empty": "Niente in questo periodo."
+    "empty": "Niente in questo periodo.",
+    "expand": "Mostra le sottocategorie di {name}",
+    "listTitle": "{name}, {from} – {to}",
+    "listEmpty": "Nessuna transazione."
   },
   "accounts": {
     "title": "Conti",
@@ -184,6 +195,8 @@
     "netWorth": "Patrimonio netto",
     "empty": "Nessun conto.",
     "adjust": "Rettifica il saldo",
+    "settings": "Impostazioni conto",
+    "noTransactions": "Nessuna transazione questo mese.",
     "current": "Attuale",
     "projected": "Previsto"
   },

@@ -7,9 +7,9 @@ import {
 import type { AppDeps } from '../../context';
 import { capabilitiesOf, narrowActor, parseOwnerFilter, resolveOwner, type Actor } from '../../authz';
 import { deleteBudget, getBudget, getBudgetStatus, putBudget } from '../../services/budgets';
-import { getBalances, getCalendar, getStatistics, toAmountList } from '../../services/reports';
+import { getBalances, getCalendar, getStatistics, getStatisticsTransactions, toAmountList } from '../../services/reports';
 import { json, lookupErrors, noContent, route, security, writeErrors, type App } from '../helpers';
-import { amounts } from '../serialize';
+import { amounts, serializeTransaction } from '../serialize';
 import {
   AmountSchema,
   CapabilitiesSchema,
@@ -22,6 +22,7 @@ import {
   OwnersQuery,
   OwnerTypeSchema,
   PositiveMinorUnits,
+  TransactionSchema,
   Uuid,
   z,
 } from '../schemas';
@@ -388,6 +389,47 @@ export function registerReports(app: App, deps: AppDeps): void {
         },
         200,
       );
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/statistics/transactions',
+      tags: ['Statistics'],
+      security,
+      summary: 'Transactions behind one statistics row, newest first',
+      description:
+        'Same filters as `/statistics`. A top-level `categoryId` includes its sub-categories, a sub-category only itself; omit it for uncategorized. For transfers the row shows the transfer, though only its fee counts in the total.',
+      request: {
+        query: z.object({
+          currency: CurrencyCode,
+          precision: z.coerce.number().int().min(0).max(18).optional(),
+          from: LocalDateText.optional(),
+          to: LocalDateText.optional(),
+          kind: z.enum(['expense', 'earning']),
+          categoryId: Uuid.optional(),
+          ...OwnersQuery,
+        }),
+      },
+      responses: {
+        200: json(
+          z.object({ items: z.array(TransactionSchema) }).openapi('StatisticsTransactions'),
+          'The transactions',
+        ),
+        ...writeErrors,
+      },
+    }),
+    async (c) => {
+      const { owners, ...q } = c.req.valid('query');
+      if (q.from) parseLocalDate(q.from);
+      if (q.to) parseLocalDate(q.to);
+      const items = await getStatisticsTransactions(
+        deps,
+        narrowActor(c.get('actor'), parseOwnerFilter(owners)),
+        q,
+      );
+      return c.json({ items: items.map(serializeTransaction) }, 200);
     },
   );
 }

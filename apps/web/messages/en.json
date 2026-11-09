@@ -81,6 +81,11 @@
     "targetBalance": "Target balance",
     "deleteConfirm": "Confirm delete",
     "pending": "Waiting to sync",
+    "discard": {
+      "title": "Discard changes?",
+      "description": "What you entered will be lost.",
+      "confirm": "Yes, discard"
+    },
     "created": "Created {date}",
     "createdBy": "Created {date} by {username}",
     "repeat": {
@@ -137,6 +142,9 @@
     "subCategory": "Sub-category",
     "accounts": "Accounts",
     "allAccounts": "All accounts",
+    "previousYear": "Previous year",
+    "nextYear": "Next year",
+    "pickYear": "Choose year",
     "delete": "Delete budget"
   },
   "statistics": {
@@ -155,7 +163,10 @@
     "expenses": "Expenses",
     "earnings": "Earnings",
     "uncategorized": "Uncategorized",
-    "empty": "Nothing in this period."
+    "empty": "Nothing in this period.",
+    "expand": "Show sub-categories of {name}",
+    "listTitle": "{name}, {from} – {to}",
+    "listEmpty": "No transactions."
   },
   "accounts": {
     "title": "Accounts",
@@ -184,6 +195,8 @@
     "netWorth": "Net worth",
     "empty": "No accounts yet.",
     "adjust": "Adjust balance",
+    "settings": "Account settings",
+    "noTransactions": "No transactions this month.",
     "current": "Current",
     "projected": "Projected"
   },
