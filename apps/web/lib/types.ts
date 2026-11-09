@@ -26,6 +26,7 @@ export type GroupMember = S['GroupMember'];
 export type GroupInvite = S['GroupInvite'];
 export type CreatedGroupInvite = S['CreatedGroupInvite'];
 export type UserRef = S['UserRef'];
+export type ImportReport = S['ImportReport'];
 
 /** Who owns a row: a user or a group. */
 export interface OwnerRef {

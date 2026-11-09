@@ -92,6 +92,22 @@ export class Client {
   }
 
   get = <T = any>(path: string) => this.request<T>('GET', path);
+
+  /** POSTs a raw `text/csv` body. */
+  async postCsv<T = any>(path: string, csv: string): Promise<Reply<T>> {
+    const res = await this.rt.app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'text/csv', ...this.headers },
+      body: csv,
+    });
+    const text = await res.text();
+    const json = res.headers.get('content-type')?.includes('json') && text;
+    return {
+      status: res.status,
+      body: (json ? JSON.parse(text) : text) as T,
+      headers: res.headers,
+    };
+  }
   put = <T = any>(path: string, body: unknown) => this.request<T>('PUT', path, body);
   post = <T = any>(path: string, body?: unknown) => this.request<T>('POST', path, body ?? {});
   delete = <T = any>(path: string) => this.request<T>('DELETE', path);

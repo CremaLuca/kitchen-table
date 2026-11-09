@@ -1,7 +1,9 @@
 import { parseMinorUnits } from '@kitchen-table/domain';
-import { narrowActor, parseOwnerFilter } from '../../authz';
+import { narrowActor, parseOwnerFilter, resolveOwner } from '../../authz';
 import type { AppDeps } from '../../context';
+import { ValidationError } from '../../errors';
 import { exportCsv } from '../../services/export';
+import { importTransactions, MAX_IMPORT_BYTES, type ImportOptions } from '../../services/import';
 import { notifyTransactionChanged, notifyTransactionCreated } from '../../services/notifications';
 import { searchTransactions } from '../../services/search';
 import {
@@ -15,6 +17,7 @@ import { json, lookupErrors, noContent, route, security, writeErrors, type App }
 import { serializeTransaction } from '../serialize';
 import {
   LocalDateText,
+  OwnerInput,
   OwnersQuery,
   Page,
   ScopeSchema,
@@ -26,6 +29,60 @@ import {
 } from '../schemas';
 
 const big = (v: string | undefined) => (v === undefined ? undefined : parseMinorUnits(v));
+
+const ImportQuery = z.object({
+  ...OwnerInput,
+  duplicates: z.enum(['skip', 'import']).optional().openapi({
+    description: 'Rows identical to an existing transaction: skip (default) or import anyway',
+  }),
+});
+
+const ImportEntitySchema = z.object({ owner: z.string(), name: z.string() });
+
+const ImportReportSchema = z
+  .object({
+    dryRun: z.boolean(),
+    created: z.number().int(),
+    skipped: z.number().int(),
+    failed: z.array(z.object({ row: z.number().int(), code: z.string(), message: z.string() })),
+    entities: z.object({
+      accounts: z.array(ImportEntitySchema),
+      categories: z.array(ImportEntitySchema),
+      currencies: z.array(ImportEntitySchema),
+      tags: z.array(ImportEntitySchema),
+    }),
+  })
+  .openapi('ImportReport', {
+    description:
+      'Row numbers are spreadsheet rows: the header is row 1. In a preview, counts and entities are what an import would do.',
+  });
+
+const importBody = {
+  required: true,
+  description: 'The CSV produced by the export',
+  content: { 'text/csv': { schema: z.string() } },
+} as const;
+
+function importOptions(
+  actor: Parameters<typeof resolveOwner>[0],
+  query: z.infer<typeof ImportQuery>,
+  dryRun: boolean,
+): ImportOptions {
+  return { owner: resolveOwner(actor, query), duplicates: query.duplicates ?? 'skip', dryRun };
+}
+
+async function readImportBody(c: {
+  req: { header(name: string): string | undefined; text(): Promise<string> };
+}): Promise<string> {
+  const length = Number(c.req.header('content-length'));
+  if (length > MAX_IMPORT_BYTES) {
+    throw new ValidationError(
+      'import_too_large',
+      `The file is over ${MAX_IMPORT_BYTES / 2 ** 20} MB`,
+    );
+  }
+  return c.req.text();
+}
 
 export function toInput(body: z.infer<typeof TransactionInputSchema>): TransactionInput {
   const common = {
@@ -139,6 +196,54 @@ export function registerTransactions(app: App, deps: AppDeps): void {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': 'attachment; filename="transactions.csv"',
       });
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/transactions/import/preview',
+      tags: ['Transactions'],
+      security,
+      summary: 'Preview a CSV import',
+      description:
+        'Dry run of the import: nothing is written, including accounts, categories, currencies and tags.',
+      request: { query: ImportQuery, body: importBody },
+      responses: { 200: json(ImportReportSchema, 'What the import would do'), ...writeErrors },
+    }),
+    async (c) => {
+      const query = c.req.valid('query');
+      const report = await importTransactions(
+        deps,
+        c.get('actor'),
+        await readImportBody(c),
+        importOptions(c.get('actor'), query, true),
+      );
+      return c.json(report, 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/transactions/import',
+      tags: ['Transactions'],
+      security,
+      summary: 'Import transactions from CSV',
+      description:
+        'Reads the file produced by the export (max 5 MB, 10,000 rows). Valid rows are imported; failures are reported per row. Missing accounts, categories, currencies and tags are created.',
+      request: { query: ImportQuery, body: importBody },
+      responses: { 200: json(ImportReportSchema, 'What the import did'), ...writeErrors },
+    }),
+    async (c) => {
+      const query = c.req.valid('query');
+      const report = await importTransactions(
+        deps,
+        c.get('actor'),
+        await readImportBody(c),
+        importOptions(c.get('actor'), query, false),
+      );
+      return c.json(report, 200);
     },
   );
 

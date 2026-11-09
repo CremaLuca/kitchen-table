@@ -4458,6 +4458,212 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a CSV import
+         * @description Dry run of the import: nothing is written, including accounts, categories, currencies and tags.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    ownerType?: "user" | "group";
+                    ownerId?: string;
+                    /** @description Rows identical to an existing transaction: skip (default) or import anyway */
+                    duplicates?: "skip" | "import";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description The CSV produced by the export */
+            requestBody: {
+                content: {
+                    "text/csv": string;
+                };
+            };
+            responses: {
+                /** @description What the import would do */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportReport"];
+                    };
+                };
+                /** @description Malformed request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. stale updatedAt or resource in use */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request is well-formed but violates a rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import transactions from CSV
+         * @description Reads the file produced by the export (max 5 MB, 10,000 rows). Valid rows are imported; failures are reported per row. Missing accounts, categories, currencies and tags are created.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    ownerType?: "user" | "group";
+                    ownerId?: string;
+                    /** @description Rows identical to an existing transaction: skip (default) or import anyway */
+                    duplicates?: "skip" | "import";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description The CSV produced by the export */
+            requestBody: {
+                content: {
+                    "text/csv": string;
+                };
+            };
+            responses: {
+                /** @description What the import did */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportReport"];
+                    };
+                };
+                /** @description Malformed request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. stale updatedAt or resource in use */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request is well-formed but violates a rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/{id}": {
         parameters: {
             query?: never;
@@ -5835,7 +6041,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "shared_transaction" | "group_invite" | "budget_exceeded" | "recurring_reminder";
+            type: "shared_transaction" | "group_invite" | "budget_exceeded" | "recurring_reminder" | "import_summary";
             title: string;
             body: string;
             /** @description App path (or link) the notification leads to */
@@ -5931,6 +6137,35 @@ export interface components {
              */
             endDate: string | null;
         } | null;
+        /** @description Row numbers are spreadsheet rows: the header is row 1. In a preview, counts and entities are what an import would do. */
+        ImportReport: {
+            dryRun: boolean;
+            created: number;
+            skipped: number;
+            failed: {
+                row: number;
+                code: string;
+                message: string;
+            }[];
+            entities: {
+                accounts: {
+                    owner: string;
+                    name: string;
+                }[];
+                categories: {
+                    owner: string;
+                    name: string;
+                }[];
+                currencies: {
+                    owner: string;
+                    name: string;
+                }[];
+                tags: {
+                    owner: string;
+                    name: string;
+                }[];
+            };
+        };
         TransactionInput: {
             /** Format: uuid */
             accountId: string;

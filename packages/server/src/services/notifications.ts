@@ -36,6 +36,7 @@ export const NOTIFICATION_TYPES = [
   'group_invite',
   'budget_exceeded',
   'recurring_reminder',
+  'import_summary',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -84,6 +85,10 @@ const TEXT = {
       title: 'Repeating transaction tomorrow',
       body: `${p.kind} ${p.amount} on ${p.account}${p.name ? `: ${p.name}` : ''} (${p.date})`,
     }),
+    imported: (p: Payload) => ({
+      title: `${p.author} imported transactions`,
+      body: `${p.count} added to ${p.owner}`,
+    }),
   },
   it: {
     shared: (p: Payload) => ({
@@ -101,6 +106,10 @@ const TEXT = {
     reminder: (p: Payload) => ({
       title: 'Transazione ricorrente domani',
       body: `${p.kind} ${p.amount} su ${p.account}${p.name ? `: ${p.name}` : ''} (${p.date})`,
+    }),
+    imported: (p: Payload) => ({
+      title: `${p.author} ha importato delle transazioni`,
+      body: `${p.count} aggiunte a ${p.owner}`,
     }),
   },
 } satisfies Record<Language, Record<string, (p: Payload) => { title: string; body: string }>>;
@@ -122,6 +131,8 @@ export function render(type: NotificationType, payload: Payload, language: strin
       return { ...text.invite(payload), url: payload.url ?? '/groups' };
     case 'budget_exceeded':
       return { ...text.budget(payload), url: '/budget' };
+    case 'import_summary':
+      return { ...text.imported(payload), url: '/calendar' };
     case 'recurring_reminder':
       return {
         ...text.reminder({
@@ -246,7 +257,7 @@ export async function notifyTransactionCreated(
       name: row.name ?? '',
     });
     if (account.ownerType === 'group' && row.type === 'expense') {
-      await notifyBudgetExceeded(deps, actor, account, row, null, precisions);
+      await notifyBudgetExceeded(deps, actor, account, [{ row, previous: null }], precisions);
     }
   });
 }
@@ -264,17 +275,68 @@ export async function notifyTransactionChanged(
     const [account] = await deps.db.select().from(accounts).where(eq(accounts.id, row.accountId));
     if (account?.ownerType !== 'group') return;
     const precisions = await precisionsFor(deps.db, account);
-    await notifyBudgetExceeded(deps, actor, account, row, previous, precisions);
+    await notifyBudgetExceeded(deps, actor, account, [{ row, previous }], precisions);
   });
 }
 
-/** Group members (not the author) hear about a budget line this expense pushed over its limit. */
+/** After an import: one summary per owner others can see, and one budget check per group. */
+export async function notifyImported(
+  deps: Deps,
+  actor: Actor,
+  imported: { rows: TransactionDto['row'][] },
+): Promise<void> {
+  await safely(deps, 'import', async () => {
+    if (imported.rows.length === 0) return;
+    const accountIds = [...new Set(imported.rows.map((r) => r.accountId))];
+    const accs = await deps.db.select().from(accounts).where(inArray(accounts.id, accountIds));
+    const byOwner = new Map<string, AccountRow[]>();
+    for (const a of accs) {
+      const key = `${a.ownerType}:${a.ownerId}`;
+      byOwner.set(key, [...(byOwner.get(key) ?? []), a]);
+    }
+    const [author] = await deps.db
+      .select({ name: user.name })
+      .from(user)
+      .where(eq(user.id, actor.userId));
+    for (const owned of byOwner.values()) {
+      const first = owned[0]!;
+      const ids = new Set(owned.map((a) => a.id));
+      const rows = imported.rows.filter((r) => ids.has(r.accountId));
+      const viewers = (await Promise.all(owned.map((a) => viewersOf(deps.db, a, true)))).flat();
+      const [ownerRow] =
+        first.ownerType === 'group'
+          ? await deps.db
+              .select({ name: groups.name })
+              .from(groups)
+              .where(eq(groups.id, first.ownerId))
+          : await deps.db.select({ name: user.name }).from(user).where(eq(user.id, first.ownerId));
+      await notifyUsers(
+        deps,
+        viewers.filter((id) => id !== actor.userId),
+        'import_summary',
+        { author: author?.name ?? '', owner: ownerRow?.name ?? '', count: String(rows.length) },
+      );
+      const expenses = rows.filter((r) => r.type === 'expense');
+      if (first.ownerType === 'group' && expenses.length > 0) {
+        const precisions = await precisionsFor(deps.db, first);
+        await notifyBudgetExceeded(
+          deps,
+          actor,
+          first,
+          expenses.map((row) => ({ row, previous: null })),
+          precisions,
+        );
+      }
+    }
+  });
+}
+
+/** Group members (not the author) hear about a budget line these expenses pushed over its limit. */
 async function notifyBudgetExceeded(
   deps: Deps,
   actor: Actor,
   account: AccountRow,
-  row: TransactionDto['row'],
-  previous: TransactionDto['row'] | null,
+  changes: { row: TransactionDto['row']; previous: TransactionDto['row'] | null }[],
   precisions: Map<string, number>,
 ): Promise<void> {
   const owner = { ownerType: 'group', ownerId: account.ownerId } as const;
@@ -290,9 +352,9 @@ async function notifyBudgetExceeded(
     .select({ id: categories.id, name: categories.name, parentId: categories.parentId })
     .from(categories)
     .where(and(eq(categories.ownerType, 'group'), eq(categories.ownerId, account.ownerId)));
-  // What a version of the transaction adds to a budget line: only expenses inside the running period count.
+  // What a version of a transaction adds to a budget line: only expenses inside the running period count.
   const contribution = (tx: TransactionDto['row'] | null, line: (typeof status.rows)[number]) => {
-    if (!tx || tx.type !== 'expense' || tx.accountId !== account.id) return 0n;
+    if (!tx || tx.type !== 'expense') return 0n;
     const day = localDateOf(tx.occurredAt, timezone);
     if (day < status.periodStart || day > status.today) return 0n;
     const parentId = cats.find((c) => c.id === tx.categoryId)?.parentId ?? null;
@@ -301,7 +363,9 @@ async function notifyBudgetExceeded(
     return onLine ? tx.amount : 0n;
   };
   const crossed = status.rows.filter((r) => {
-    const before = r.spent - contribution(row, r) + contribution(previous, r);
+    let before = r.spent;
+    for (const { row, previous } of changes)
+      before += contribution(previous, r) - contribution(row, r);
     return r.spent > r.budget && before <= r.budget;
   });
   if (crossed.length === 0) return;

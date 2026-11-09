@@ -5,6 +5,7 @@ import type { ServiceContext } from '../context';
 import { categories } from '../db/schema';
 import { listAccounts } from './accounts';
 import { precisionsFor } from './currencies';
+import { listOwners } from './owners';
 import { listTransactions } from './transactions';
 
 const HEADER = [
@@ -22,6 +23,7 @@ const HEADER = [
   'destination_currency',
   'destination_amount',
   'fee',
+  'owner',
 ] as const;
 
 // Spreadsheet apps run cells starting with these characters as formulas.
@@ -36,6 +38,8 @@ export function csvCell(value: string, isText: boolean): string {
 /**
  * One flat table. Source account: expenses and transfers; destination account: earnings and
  * transfers. A conversion is a transfer inside one account between two currencies.
+ * A balance adjustment has its signed amount in the source columns.
+ * The last column names the owner of the account.
  * Yields the CSV in chunks (header first, then one chunk per page) so large exports stream.
  */
 export async function* exportCsv(
@@ -47,6 +51,9 @@ export async function* exportCsv(
   const accountName = new Map(visible.map((a) => [a.id, a.name]));
   const precisionByOwner = new Map<string, Map<string, number>>();
   const ownerOf = new Map(visible.map((a) => [a.id, `${a.ownerType}:${a.ownerId}`]));
+  const ownerName = new Map(
+    (await listOwners(ctx, actor)).map((o) => [`${o.ownerType}:${o.ownerId}`, o.name]),
+  );
   for (const a of visible) {
     const key = `${a.ownerType}:${a.ownerId}`;
     if (!precisionByOwner.has(key)) precisionByOwner.set(key, await precisionsFor(ctx.db, a));
@@ -113,9 +120,7 @@ export async function* exportCsv(
           break;
         }
         case 'adjustment':
-          if (r.amount < 0n)
-            [source, sCur, sAmt] = [account, r.currency, fmt(-r.amount, r.currency)];
-          else [destination, dCur, dAmt] = [account, r.currency, fmt(r.amount, r.currency)];
+          [source, sCur, sAmt] = [account, r.currency, fmt(r.amount, r.currency)];
           break;
       }
       const cells: [string, boolean][] = [
@@ -133,6 +138,7 @@ export async function* exportCsv(
         [dCur, false],
         [dAmt, false],
         [fee, false],
+        [ownerName.get(ownerOf.get(r.accountId) ?? '') ?? '', true],
       ];
       lines.push(cells.map(([v, text]) => csvCell(v, text)).join(','));
     }

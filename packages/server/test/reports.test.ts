@@ -285,11 +285,11 @@ describe('CSV export', () => {
     expect(res.headers.get('content-type')).toContain('text/csv');
     const lines = (res.body as string).trim().split('\r\n');
     expect(lines[0]).toBe(
-      'datetime,type,name,notes,tags,category,subcategory,source_account,destination_account,source_currency,source_amount,destination_currency,destination_amount,fee',
+      'datetime,type,name,notes,tags,category,subcategory,source_account,destination_account,source_currency,source_amount,destination_currency,destination_amount,fee,owner',
     );
     const find = (s: string) => lines.find((l) => l.includes(s))!;
     expect(find('Weekly market')).toBe(
-      '2026-10-10T10:00:00.000Z,expense,Weekly market,,food,Food & drinks,Groceries,Main,,EUR,150.00,,,',
+      '2026-10-10T10:00:00.000Z,expense,Weekly market,,food,Food & drinks,Groceries,Main,,EUR,150.00,,,,bob',
     );
     expect(find('October salary')).toContain(
       ',earning,October salary,,,Salary,,,Main,,,EUR,70.00,',
@@ -301,6 +301,9 @@ describe('CSV export', () => {
       ',transfer,,,,,,Main,Main,EUR,50.00,USD,55.00,',
     );
     expect(find('HYPERLINK')).toContain(`"'=HYPERLINK(""http://x"")"`);
+    expect(lines.find((l) => l.includes(',adjustment,'))).toBe(
+      '2026-10-02T10:00:00.000Z,adjustment,,,,,,Main,,EUR,3000.00,,,,bob',
+    );
   });
 });
 

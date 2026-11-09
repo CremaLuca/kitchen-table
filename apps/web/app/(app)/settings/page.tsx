@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import {
   ExportSection,
+  ImportSection,
   PasswordSection,
   SessionSection,
 } from '../../../components/settings/account';
@@ -28,6 +29,7 @@ export default function SettingsPage() {
       <NotificationsSection />
       <ApiKeysSection />
       <ExportSection />
+      <ImportSection />
       <SessionSection />
     </div>
   );

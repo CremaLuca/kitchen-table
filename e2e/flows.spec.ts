@@ -318,3 +318,24 @@ test('offline: a transaction is queued on the device and synced when back online
   await page.goto(`/search?q=${encodeURIComponent('_name: Offline coffee')}`);
   await expect(page.getByText('Offline coffee')).toBeVisible();
 });
+
+test('import a CSV: preview, import, then the rows are searchable', async ({ page }) => {
+  await open(page);
+  await page.goto('/settings');
+  const csv =
+    'datetime,type,name,source_account,source_currency,source_amount\r\n' +
+    '2026-10-20T10:00:00Z,expense,Imported lunch,main,EUR,12.50\r\n' +
+    'not a date,expense,Broken row,Main,EUR,1.00\r\n';
+  await page.getByLabel('CSV file').setInputFiles({
+    name: 'transactions.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv),
+  });
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByText(/1 would be imported/)).toBeVisible();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText('Imported 1, skipped 0, failed 1.')).toBeVisible();
+  await expect(page.getByText(/Row 3/)).toBeVisible();
+  await page.goto(`/search?q=${encodeURIComponent('_name: Imported lunch')}`);
+  await expect(page.getByText('Imported lunch')).toBeVisible();
+});

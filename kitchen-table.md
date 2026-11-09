@@ -192,7 +192,17 @@ At all times it is possible to use a top search bar that when focused it reveals
 
 ### Export
 
-Transactions can be exported to CSV on a single table. The column “Source account” is used for expenses and transfers, the column “Destination account” is used for earnings and transfers. A currency conversion is a transfer with the same source and destination account but different source currency and destination currency.
+Transactions can be exported to CSV on a single table. The column “Source account” is used for expenses and transfers, the column “Destination account” is used for earnings and transfers. A currency conversion is a transfer with the same source and destination account but different source currency and destination currency. A balance adjustment has type `adjustment` and its signed amount in the source columns. The last column, `owner`, is the name of the user or group that owns the account.
+
+### Import
+
+The file produced by the export can be imported again (Settings), into the owner named in the `owner` column or, when empty or missing, into the owner chosen in the form. Rows are checked one by one: valid rows are imported, the others are reported with their row number (the header is row 1) and a reason. A preview shows the same report without writing anything.
+
+* Accounts, categories, sub-categories, currencies and tags that do not exist for the owner are created (accounts as cash accounts in the row currency). Names match exactly, ignoring case; a name that matches several items fails the row. The system Fees category is never created or assigned.
+* A row identical to an existing transaction (owner, account, type, date and time, amount, currency, name) is skipped, unless the user asks to import duplicates.
+* Dates are ISO instants, or a plain date or date-time read in the user's timezone. Rows import as one-off transactions; the file has no recurrence.
+* Limits: 5 MB and 10,000 rows.
+* Shared owners get one summary notification per import instead of one per row; group budgets are checked once after the import.
 
 ### APIs
 
@@ -229,4 +239,4 @@ Notifications are not produced by a cron-worker but sent by the server when tran
 * Search keyword list: decided, written `_name:`, `_note:`, `_tag:`, `_type:`, `_account:`, `_category:`, `_amount:`, `_date:`, `_currency:` (no legacy form without underscore)
 * Sync details: client IDs, deletions, clock skew, conflicts on personal data
 * Backup/restore guidance, licensing, project name
-* Out of v1 by decision: CSV import, receipts, expense splitting, debt tracking
+* Out of v1 by decision: receipts, expense splitting, debt tracking

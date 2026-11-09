@@ -242,6 +242,29 @@ const crossUser: Record<string, () => Promise<void>> = {
   },
   'GET /api/v1/transactions/export.csv': async () =>
     noLeak(await bob.get('/api/v1/transactions/export.csv')),
+  'POST /api/v1/transactions/import': async () => {
+    const csv =
+      'datetime,type,name,source_account,source_currency,source_amount,owner\r\n' +
+      '2026-10-02T10:00:00Z,expense,intruder,Alice main,EUR,1.00,alice\r\n';
+    const target = `ownerType=user&ownerId=${alice.userId}`;
+    denied(await bob.postCsv(`/api/v1/transactions/import?${target}`, csv));
+    const r = await bob.postCsv('/api/v1/transactions/import', csv);
+    expect(r.body.failed.map((f: any) => f.code)).toEqual(['unknown_owner']);
+    expect(
+      (await alice.get('/api/v1/transactions')).body.items.map((i: any) => i.name),
+    ).not.toContain('intruder');
+  },
+  'POST /api/v1/transactions/import/preview': async () => {
+    const csv =
+      'datetime,type,name,source_account,source_currency,source_amount\r\n' +
+      '2026-10-02T10:00:00Z,expense,intruder,Alice main,EUR,1.00\r\n';
+    denied(
+      await bob.postCsv(
+        `/api/v1/transactions/import/preview?ownerType=user&ownerId=${alice.userId}`,
+        csv,
+      ),
+    );
+  },
   'GET /api/v1/transactions/{id}': async () =>
     denied(await bob.get(`/api/v1/transactions/${fx.tx}`)),
   'PUT /api/v1/transactions/{id}': async () => {

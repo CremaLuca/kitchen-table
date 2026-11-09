@@ -44,7 +44,9 @@ describe('TransactionRow note', () => {
 
   it('cuts a long note to 50 characters plus an ellipsis', () => {
     row('abcdefghijklmnopqrstuvwxyz'.repeat(2));
-    expect(screen.getByText(`${'abcdefghijklmnopqrstuvwxyz'.repeat(2).slice(0, 50)}…`)).toBeInTheDocument();
+    expect(
+      screen.getByText(`${'abcdefghijklmnopqrstuvwxyz'.repeat(2).slice(0, 50)}…`),
+    ).toBeInTheDocument();
   });
 
   it('shows no note line without notes', () => {

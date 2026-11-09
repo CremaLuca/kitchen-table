@@ -29,7 +29,8 @@ function dockerMayExist(): boolean {
           `/run/user/${uid}/podman/podman.sock`,
         ];
   return (
-    existsSync(join(homedir(), '.testcontainers.properties')) || candidates.some((p) => existsSync(p))
+    existsSync(join(homedir(), '.testcontainers.properties')) ||
+    candidates.some((p) => existsSync(p))
   );
 }
 

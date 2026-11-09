@@ -16,12 +16,11 @@ Households need one private place to track money across accounts and currencies,
 Detailed behavior lives in [kitchen-table.md](kitchen-table.md).
 
 In scope (proposed phases, to confirm):
-- v1: accounts, expense/earning/transfer/conversion/balance adjustment, categories, calendar view, budget view, statistics, accounts/net worth view, search, CSV export, single-user plus admin-created users, basic public API, i18n (en, it), light/dark
+- v1: accounts, expense/earning/transfer/conversion/balance adjustment, categories, calendar view, budget view, statistics, accounts/net worth view, search, CSV export and import, single-user plus admin-created users, basic public API, i18n (en, it), light/dark
 - v2: groups, sharing, repeating transactions, notifications
 - v3: offline sync (create/edit transactions)
 
 Out of scope for v1 (decided):
-- CSV import
 - Receipt attachments
 - Expense splitting between members
 - Debt/lending tracking
@@ -101,6 +100,7 @@ Out of scope for v1 (decided):
 | 2026-10-26 | Adjustments accept a signed difference or a target balance | Difference only | Reconciliation is naturally expressed as "balance should be X" |
 | 2026-10-26 | Optimistic concurrency on `updatedAt` for every PUT; identical retries succeed | Last write wins | Safe retries and lost-update protection for third-party clients |
 | 2026-10-26 | CSV export in major units; text cells starting with `= + - @` are prefixed with `'` | Raw minor units; unescaped cells | Readable in spreadsheets and safe against formula injection |
+| 2026-11-09 | CSV import reads only our own export format; partial success with a per-row report; missing accounts, categories, currencies and tags are created; rows matching an existing transaction are skipped unless asked otherwise | Bank formats and column mapping; all-or-nothing | Round trip and restore without a mapping UI; one bad row should not block the rest |
 | 2026-10-26 | `apps/web` may import the pure `domain` package (money parse/format, conversion math, calendar helpers); `server` stays banned | Duplicate the rules in the UI, or move them into the API | One implementation of money rules; `domain` has no IO |
 | 2026-10-26 | Theme (light/dark) is per device; language and earning/expense colors are per user | All per user | A phone and a desktop can differ in lighting; colors and language follow the person |
 | 2026-10-26 | Login, logout and password change are `/api/v1/auth/*` wrapper endpoints | UI calls Better Auth routes directly | The generated client covers everything the UI needs; same-origin check and cookie handling in one place |
