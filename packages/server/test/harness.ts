@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
 import pg from 'pg';
@@ -18,11 +19,15 @@ import type { Mailer } from '../src/mailer';
 import type { PushSender } from '../src/push';
 import { createApiKey } from '../src/services/apikeys';
 
-/** A fresh, migrated-on-demand database: real Postgres if available, else PGlite. */
+let pgliteTemplate: Blob | undefined;
+
+/** A fresh, migrated database: real Postgres if available, else PGlite restored from the global template. */
 export async function createTestHandle(): Promise<DbHandle> {
   const admin = inject('pgAdminUrl');
   if (!admin) {
-    const client = new PGlite();
+    const file = inject('pgliteTemplate');
+    pgliteTemplate ??= file ? new Blob([readFileSync(file)]) : undefined;
+    const client = new PGlite(pgliteTemplate ? { loadDataDir: pgliteTemplate } : {});
     const db = drizzlePglite(client, { schema });
     return {
       db: db as unknown as Db,

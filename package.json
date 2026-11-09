@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm -r --if-present run typecheck && tsc -p tsconfig.json",
+    "typecheck": "pnpm -r --parallel --if-present run typecheck && tsc -p tsconfig.json",
     "test": "vitest run",
     "openapi:generate": "tsx scripts/openapi.ts",
     "openapi:check": "tsx scripts/openapi.ts --check",
