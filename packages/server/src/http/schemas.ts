@@ -262,6 +262,11 @@ export const SettingsSchema = z
     earningColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     expenseColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     defaultView: z.enum(VIEWS),
+    notifySharedTransaction: z.boolean(),
+    notifyGroupInvite: z.boolean(),
+    notifyBudgetExceeded: z.boolean(),
+    notifyRecurringReminder: z.boolean(),
+    notifyImportSummary: z.boolean(),
     updatedAt: Instant,
   })
   .openapi('Settings');

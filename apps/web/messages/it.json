@@ -413,7 +413,18 @@
     "denied": "Il browser ha bloccato le notifiche. Consentile nelle impostazioni del sito e riprova.",
     "recent": "Recenti",
     "markRead": "Segna tutte come lette",
-    "empty": "Ancora niente."
+    "empty": "Ancora niente.",
+    "kindsTitle": "Push per",
+    "kindsHint": "I tipi disattivati compaiono comunque nell'elenco qui sotto.",
+    "kinds": {
+      "notifySharedTransaction": "Nuove transazioni nei conti condivisi",
+      "notifyGroupInvite": "Inviti ai gruppi",
+      "notifyBudgetExceeded": "Budget di gruppo superato",
+      "notifyRecurringReminder": "Transazioni ricorrenti di domani",
+      "notifyImportSummary": "Importazioni nei conti condivisi"
+    },
+    "test": "Invia notifica di prova",
+    "testSent": "Prova inviata a {count} dispositivo/i."
   },
   "offline": {
     "offline": "Sei offline. Le modifiche alle transazioni vengono salvate su questo dispositivo ({count} in attesa).",
@@ -449,6 +460,9 @@
       "adjustment_not_repeatable": "Le rettifiche di saldo non possono ripetersi.",
       "invalid_interval": "L'intervallo di ripetizione deve essere un numero positivo.",
       "invalid_timezone": "Fuso orario sconosciuto.",
+      "push_not_configured": "Le notifiche push non sono configurate su questo server.",
+      "no_subscription": "Attiva prima le notifiche push su un dispositivo.",
+      "push_failed": "La prova non è stata consegnata a nessun dispositivo.",
       "invalid_share": "Questa condivisione non è valida.",
       "username_taken": "Questo nome utente è già in uso.",
       "email_taken": "Questa email è già in uso.",

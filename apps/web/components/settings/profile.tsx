@@ -27,6 +27,44 @@ type Draft = Omit<Settings, 'updatedAt'>;
 type General = Pick<Draft, 'language' | 'timezone' | 'defaultView'>;
 export type Display = Pick<Draft, 'firstWeekday' | 'earningColor' | 'expenseColor'>;
 
+export const NOTIFICATION_KINDS = [
+  'notifySharedTransaction',
+  'notifyGroupInvite',
+  'notifyBudgetExceeded',
+  'notifyRecurringReminder',
+  'notifyImportSummary',
+] as const;
+export type NotificationKinds = Pick<Draft, (typeof NOTIFICATION_KINDS)[number]>;
+
+/** One checkbox per notification kind that may be pushed. */
+export function NotificationKindFields({
+  draft,
+  onChange,
+  disabled,
+}: {
+  draft: NotificationKinds;
+  onChange: (next: NotificationKinds) => void;
+  disabled?: boolean;
+}) {
+  const t = useTranslations('notifications');
+  return (
+    <fieldset className="flex flex-col gap-2" disabled={disabled}>
+      <legend className="text-sm font-medium text-muted-foreground">{t('kindsTitle')}</legend>
+      {NOTIFICATION_KINDS.map((kind) => (
+        <label key={kind} className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={draft[kind]}
+            onChange={(e) => onChange({ ...draft, [kind]: e.target.checked })}
+          />
+          {t(`kinds.${kind}`)}
+        </label>
+      ))}
+      <p className="text-xs text-muted-foreground">{t('kindsHint')}</p>
+    </fieldset>
+  );
+}
+
 function ContrastWarning({ color }: { color: string }) {
   const t = useTranslations('settings');
   const themes = lowContrastThemes(color);
@@ -155,6 +193,7 @@ export function SettingsFields({
         language={draft.language}
         onChange={(next) => onChange({ ...draft, ...next })}
       />
+      <NotificationKindFields draft={draft} onChange={(next) => onChange({ ...draft, ...next })} />
     </>
   );
 }

@@ -413,7 +413,18 @@
     "denied": "The browser blocked notifications. Allow them in the site settings and try again.",
     "recent": "Recent",
     "markRead": "Mark all as read",
-    "empty": "Nothing yet."
+    "empty": "Nothing yet.",
+    "kindsTitle": "Push for",
+    "kindsHint": "Turned-off kinds still appear in the list below.",
+    "kinds": {
+      "notifySharedTransaction": "New transactions in shared accounts",
+      "notifyGroupInvite": "Group invitations",
+      "notifyBudgetExceeded": "Group budget exceeded",
+      "notifyRecurringReminder": "Repeating transactions due tomorrow",
+      "notifyImportSummary": "Imports into shared accounts"
+    },
+    "test": "Send test notification",
+    "testSent": "Test sent to {count} device(s)."
   },
   "offline": {
     "offline": "You are offline. Changes to transactions are saved on this device ({count} waiting).",
@@ -449,6 +460,9 @@
       "adjustment_not_repeatable": "Balance adjustments cannot repeat.",
       "invalid_interval": "The repeat interval must be a positive number.",
       "invalid_timezone": "Unknown timezone.",
+      "push_not_configured": "Push notifications are not set up on this server.",
+      "no_subscription": "Turn on push notifications for a device first.",
+      "push_failed": "The test could not be delivered to any device.",
       "invalid_share": "This share is not valid.",
       "username_taken": "This username is already taken.",
       "email_taken": "This email is already in use.",

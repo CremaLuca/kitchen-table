@@ -4,6 +4,7 @@ import {
   markNotificationsRead,
   removeSubscription,
   saveSubscription,
+  sendTestNotification,
   NOTIFICATION_TYPES,
 } from '../../services/notifications';
 import { json, lookupErrors, noContent, route, security, writeErrors, type App } from '../helpers';
@@ -89,6 +90,20 @@ export function registerNotifications(app: App, deps: AppDeps): void {
       await removeSubscription(deps, c.get('actor').userId, c.req.valid('query').endpoint);
       return c.body(null, 204);
     },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/push/test',
+      tags,
+      security,
+      summary: 'Send a test push notification to all your devices',
+      description:
+        'Not stored in the inbox. Fails with 422 when push is not configured, no device is subscribed, or no delivery succeeded.',
+      responses: { 200: json(z.object({ sent: z.number().int() }), 'Devices reached'), ...writeErrors },
+    }),
+    async (c) => c.json(await sendTestNotification(deps, c.get('actor').userId), 200),
   );
 
   app.openapi(

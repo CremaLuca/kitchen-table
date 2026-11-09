@@ -13,6 +13,11 @@ export const settings: Settings = {
   earningColor: '#16a34a',
   expenseColor: '#dc2626',
   defaultView: 'calendar',
+  notifySharedTransaction: true,
+  notifyGroupInvite: true,
+  notifyBudgetExceeded: true,
+  notifyRecurringReminder: true,
+  notifyImportSummary: true,
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 

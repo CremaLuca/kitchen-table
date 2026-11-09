@@ -4136,6 +4136,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test push notification to all your devices
+         * @description Not stored in the inbox. Fails with 422 when push is not configured, no device is subscribed, or no delivery succeeded.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Devices reached */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sent: number;
+                        };
+                    };
+                };
+                /** @description Malformed request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. stale updatedAt or resource in use */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request is well-formed but violates a rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -5792,6 +5887,11 @@ export interface components {
             expenseColor: string;
             /** @enum {string} */
             defaultView: "calendar" | "budget" | "statistics" | "accounts";
+            notifySharedTransaction: boolean;
+            notifyGroupInvite: boolean;
+            notifyBudgetExceeded: boolean;
+            notifyRecurringReminder: boolean;
+            notifyImportSummary: boolean;
             /**
              * Format: date-time
              * @example 2026-10-25T14:30:00+02:00
@@ -5808,6 +5908,11 @@ export interface components {
             expenseColor?: string;
             /** @enum {string} */
             defaultView?: "calendar" | "budget" | "statistics" | "accounts";
+            notifySharedTransaction?: boolean;
+            notifyGroupInvite?: boolean;
+            notifyBudgetExceeded?: boolean;
+            notifyRecurringReminder?: boolean;
+            notifyImportSummary?: boolean;
         };
         ApiKey: {
             id: string;

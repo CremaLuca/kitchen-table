@@ -5,10 +5,16 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { api, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
-import { keys } from '../../lib/queries';
+import { keys, useSettings } from '../../lib/queries';
 import { Button } from '../ui/button';
 import { ErrorText } from '../ui/field';
-import { Section } from './profile';
+import {
+  NOTIFICATION_KINDS,
+  NotificationKindFields,
+  Section,
+  useSaveSettings,
+  type NotificationKinds,
+} from './profile';
 
 /** `pushManager.subscribe` wants the VAPID key as bytes. */
 function keyBytes(base64Url: string): Uint8Array<ArrayBuffer> {
@@ -96,6 +102,12 @@ export function NotificationsSection() {
     },
   });
 
+  const settings = useSettings();
+  const saveSettings = useSaveSettings();
+  const sendTest = useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/push/test')),
+  });
+
   const markRead = useMutation({
     mutationFn: () => unwrap(api.POST('/api/v1/notifications/read')),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.notifications }),
@@ -130,7 +142,40 @@ export function NotificationsSection() {
             {subscribed ? t('disable') : t('enable')}
           </Button>
           <ErrorText message={errorText(enable.error ?? disable.error)} />
+          {subscribed && (
+            <>
+              <Button
+                variant="outline"
+                className="self-start"
+                disabled={sendTest.isPending}
+                onClick={() => sendTest.mutate()}
+              >
+                {t('test')}
+              </Button>
+              {sendTest.data && (
+                <p role="status" className="text-sm">
+                  {t('testSent', { count: sendTest.data.sent })}
+                </p>
+              )}
+              <ErrorText message={errorText(sendTest.error)} />
+            </>
+          )}
         </div>
+      )}
+
+      {config.data?.enabled && settings.data && (
+        <>
+          <NotificationKindFields
+            draft={
+              Object.fromEntries(
+                NOTIFICATION_KINDS.map((k) => [k, settings.data[k]]),
+              ) as NotificationKinds
+            }
+            disabled={saveSettings.isPending}
+            onChange={(next) => saveSettings.mutate(next)}
+          />
+          <ErrorText message={errorText(saveSettings.error)} />
+        </>
       )}
 
       <div className="flex items-center justify-between">

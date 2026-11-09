@@ -23,7 +23,7 @@ import {
   transactions,
   userSettings,
 } from '../db/schema';
-import { NotFoundError } from '../errors';
+import { NotFoundError, ValidationError } from '../errors';
 import { SubscriptionGoneError } from '../push';
 import { getBudgetStatus } from './budgets';
 import { precisionsFor } from './currencies';
@@ -152,6 +152,23 @@ async function languagesOf(db: Db, userIds: string[]): Promise<Map<string, strin
   return new Map(rows.map((r) => [r.userId, r.language]));
 }
 
+const PUSH_PREFERENCE = {
+  shared_transaction: userSettings.notifySharedTransaction,
+  group_invite: userSettings.notifyGroupInvite,
+  budget_exceeded: userSettings.notifyBudgetExceeded,
+  recurring_reminder: userSettings.notifyRecurringReminder,
+  import_summary: userSettings.notifyImportSummary,
+} satisfies Record<NotificationType, unknown>;
+
+/** Users without a settings row have not opted out, so they are not listed. */
+async function optedOutOfPush(db: Db, userIds: string[], type: NotificationType) {
+  const rows = await db
+    .select({ userId: userSettings.userId })
+    .from(userSettings)
+    .where(and(inArray(userSettings.userId, userIds), eq(PUSH_PREFERENCE[type], false)));
+  return new Set(rows.map((r) => r.userId));
+}
+
 /** Stores the notification for each user and pushes it to their devices without waiting for the push services. */
 export async function notifyUsers(
   deps: Deps,
@@ -163,10 +180,13 @@ export async function notifyUsers(
   if (unique.length === 0) return;
   await deps.db.insert(notifications).values(unique.map((userId) => ({ userId, type, payload })));
   if (!deps.push) return;
+  const optedOut = await optedOutOfPush(deps.db, unique, type);
+  const pushable = unique.filter((id) => !optedOut.has(id));
+  if (pushable.length === 0) return;
   const subs = await deps.db
     .select()
     .from(pushSubscriptions)
-    .where(inArray(pushSubscriptions.userId, unique));
+    .where(inArray(pushSubscriptions.userId, pushable));
   if (subs.length === 0) return;
   const languages = await languagesOf(deps.db, unique);
   for (const sub of subs) {
@@ -527,4 +547,39 @@ export async function removeSubscription(
   await deps.db
     .delete(pushSubscriptions)
     .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, endpoint)));
+}
+
+const TEST_TEXT = {
+  en: { title: 'Test notification', body: 'Notifications work on this device.' },
+  it: { title: 'Notifica di prova', body: 'Le notifiche funzionano su questo dispositivo.' },
+} satisfies Record<Language, { title: string; body: string }>;
+
+/** Pushes a test message to every device of the user; waits for delivery so failures are reported. */
+export async function sendTestNotification(
+  deps: Pick<AppDeps, 'db' | 'config' | 'logger' | 'push'>,
+  userId: string,
+): Promise<{ sent: number }> {
+  const push = deps.push;
+  if (!push) throw new ValidationError('push_not_configured', 'Push notifications are not configured');
+  const subs = await deps.db
+    .select()
+    .from(pushSubscriptions)
+    .where(eq(pushSubscriptions.userId, userId));
+  if (subs.length === 0) throw new ValidationError('no_subscription', 'No device is subscribed');
+  const language = (await languagesOf(deps.db, [userId])).get(userId);
+  const text = TEST_TEXT[language === 'it' ? 'it' : 'en'];
+  const message = JSON.stringify({ ...text, url: '/settings' });
+  const results = await Promise.allSettled(subs.map((sub) => push.send(sub, message)));
+  let sent = 0;
+  for (const [i, result] of results.entries()) {
+    if (result.status === 'fulfilled') {
+      sent++;
+    } else if (result.reason instanceof SubscriptionGoneError) {
+      await deps.db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, subs[i]!.id));
+    } else {
+      deps.logger.warn({ err: result.reason }, 'test push failed');
+    }
+  }
+  if (sent === 0) throw new ValidationError('push_failed', 'Could not deliver to any device');
+  return { sent };
 }

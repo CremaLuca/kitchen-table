@@ -14,6 +14,11 @@ export interface SettingsValues {
   earningColor: string;
   expenseColor: string;
   defaultView: (typeof VIEWS)[number];
+  notifySharedTransaction: boolean;
+  notifyGroupInvite: boolean;
+  notifyBudgetExceeded: boolean;
+  notifyRecurringReminder: boolean;
+  notifyImportSummary: boolean;
 }
 
 export interface SettingsDto extends SettingsValues {
@@ -30,6 +35,11 @@ function toDto(
     earningColor: row.earningColor,
     expenseColor: row.expenseColor,
     defaultView: row.defaultView as SettingsDto['defaultView'],
+    notifySharedTransaction: row.notifySharedTransaction,
+    notifyGroupInvite: row.notifyGroupInvite,
+    notifyBudgetExceeded: row.notifyBudgetExceeded,
+    notifyRecurringReminder: row.notifyRecurringReminder,
+    notifyImportSummary: row.notifyImportSummary,
     updatedAt: row.updatedAt,
   };
 }
@@ -80,6 +90,11 @@ export async function createUserSettings(db: Db, userId: string): Promise<void> 
       earningColor: d.earningColor,
       expenseColor: d.expenseColor,
       defaultView: d.defaultView,
+      notifySharedTransaction: d.notifySharedTransaction,
+      notifyGroupInvite: d.notifyGroupInvite,
+      notifyBudgetExceeded: d.notifyBudgetExceeded,
+      notifyRecurringReminder: d.notifyRecurringReminder,
+      notifyImportSummary: d.notifyImportSummary,
     })
     .onConflictDoNothing();
 }

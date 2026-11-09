@@ -355,3 +355,48 @@ describe('dead subscriptions', () => {
     });
   });
 });
+
+describe('notification preferences', () => {
+  it('turning a kind off skips the push but keeps the inbox row', async () => {
+    await alice.put('/api/v1/settings', { notifySharedTransaction: false });
+    pushed.length = 0;
+    const before = (await inbox(alice)).length;
+    await expense(bob, groupAccount, '100');
+    expect(pushed).toHaveLength(0);
+    expect((await inbox(alice)).length).toBe(before + 1);
+    await alice.put('/api/v1/settings', { notifySharedTransaction: true });
+    await expense(bob, groupAccount, '100');
+    expect(pushed.map((p) => p.endpoint)).toEqual(['https://push.example/alice']);
+  });
+});
+
+describe('test notification', () => {
+  it('pushes to every device of the caller without an inbox row', async () => {
+    await subscribe(alice, 'alice-phone');
+    pushed.length = 0;
+    const before = (await inbox(alice)).length;
+    const r = await alice.post('/api/v1/push/test');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ sent: 2 });
+    expect(pushed.map((p) => p.endpoint).sort()).toEqual([
+      'https://push.example/alice',
+      'https://push.example/alice-phone',
+    ]);
+    expect((await inbox(alice)).length).toBe(before);
+  });
+
+  it('drops gone devices and fails when none can be reached', async () => {
+    gone.add('https://push.example/alice');
+    gone.add('https://push.example/alice-phone');
+    expect((await alice.post('/api/v1/push/test')).status).toBe(422);
+    const rows = await t.rt.deps.db
+      .select()
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.userId, alice.userId!));
+    expect(rows).toHaveLength(0);
+  });
+
+  it('fails when the caller has no device', async () => {
+    expect((await bob.post('/api/v1/push/test')).status).toBe(422);
+  });
+});

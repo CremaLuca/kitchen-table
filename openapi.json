@@ -102,6 +102,21 @@
               "accounts"
             ]
           },
+          "notifySharedTransaction": {
+            "type": "boolean"
+          },
+          "notifyGroupInvite": {
+            "type": "boolean"
+          },
+          "notifyBudgetExceeded": {
+            "type": "boolean"
+          },
+          "notifyRecurringReminder": {
+            "type": "boolean"
+          },
+          "notifyImportSummary": {
+            "type": "boolean"
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
@@ -115,6 +130,11 @@
           "earningColor",
           "expenseColor",
           "defaultView",
+          "notifySharedTransaction",
+          "notifyGroupInvite",
+          "notifyBudgetExceeded",
+          "notifyRecurringReminder",
+          "notifyImportSummary",
           "updatedAt"
         ]
       },
@@ -153,6 +173,21 @@
               "statistics",
               "accounts"
             ]
+          },
+          "notifySharedTransaction": {
+            "type": "boolean"
+          },
+          "notifyGroupInvite": {
+            "type": "boolean"
+          },
+          "notifyBudgetExceeded": {
+            "type": "boolean"
+          },
+          "notifyRecurringReminder": {
+            "type": "boolean"
+          },
+          "notifyImportSummary": {
+            "type": "boolean"
           }
         }
       },
@@ -7162,6 +7197,100 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/push/test": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Send a test push notification to all your devices",
+        "description": "Not stored in the inbox. Fails with 422 when push is not configured, no device is subscribed, or no delivery succeeded.",
+        "responses": {
+          "200": {
+            "description": "Devices reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sent": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "sent"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, e.g. stale updatedAt or resource in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request is well-formed but violates a rule",
             "content": {
               "application/json": {
                 "schema": {

@@ -423,6 +423,9 @@ const crossUser: Record<string, () => Promise<void>> = {
     expect(rows.filter((s) => s.userId === alice.userId)).toHaveLength(1);
   },
   'GET /api/v1/notifications': async () => noLeak(await bob.get('/api/v1/notifications')),
+  // Only reaches the caller's own devices; push is off in this harness.
+  'POST /api/v1/push/test': async () =>
+    expect((await bob.post('/api/v1/push/test')).status).toBe(422),
   'POST /api/v1/notifications/read': async () => {
     const [mine] = await t.rt.deps.db
       .insert(notifications)
