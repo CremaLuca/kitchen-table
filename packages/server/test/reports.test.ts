@@ -212,6 +212,40 @@ describe('statistics', () => {
     const usd = (await bob.get('/api/v1/statistics?currency=USD')).body;
     expect(usd).toMatchObject({ from: '2026-10-01', to: '2026-10-25', expenses: [], earnings: [] });
   });
+
+  it('merges same-named categories (case/whitespace-insensitive) into one row and list', async () => {
+    const food = (await bob.get('/api/v1/categories')).body.find(
+      (c: any) => c.id === cat['Food & drinks'],
+    );
+    const twin = id();
+    const twinTx = id();
+    const created = await put(`/api/v1/categories/${twin}`, {
+      ownerType: food.ownerType,
+      ownerId: food.ownerId,
+      kind: 'expense',
+      name: '  food &   DRINKS ',
+      parentId: null,
+    });
+    expect(created.status).toBe(200);
+    await mk(twinTx, {
+      type: 'expense',
+      amount: '500',
+      occurredAt: '2026-10-15T10:00:00Z',
+      categoryId: twin,
+    });
+    const q = '/api/v1/statistics?currency=EUR&from=2026-10-01&to=2026-10-25';
+    const rows = (await bob.get(q)).body.expenses.filter((r: any) =>
+      [twin, cat['Food & drinks']].includes(r.categoryId),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].total).toBe('31500');
+    const listed = await bob.get(
+      `/api/v1/statistics/transactions?currency=EUR&from=2026-10-01&to=2026-10-25&kind=expense&categoryId=${rows[0].categoryId}`,
+    );
+    expect(listed.body.items.map((i: { id: string }) => i.id).sort()).toEqual(
+      [ids.pizza, ids.grocery, twinTx].sort(),
+    );
+  });
 });
 
 describe('search', () => {

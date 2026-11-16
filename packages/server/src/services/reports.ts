@@ -279,7 +279,13 @@ async function loadStatisticsInput(ctx: ServiceContext, actor: Actor, input: Sta
   const key = keys.keyOfCode(input.currency, input.precision);
   const calc = {
     txs,
-    categories: cats.map((c) => ({ id: c.id, parentId: c.parentId, systemKey: c.systemKey })),
+    categories: cats.map((c) => ({
+      id: c.id,
+      parentId: c.parentId,
+      systemKey: c.systemKey,
+      name: c.name,
+      kind: c.kind,
+    })),
     currency: key,
     from,
     to,

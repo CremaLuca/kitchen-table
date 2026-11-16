@@ -29,4 +29,7 @@ export interface CategoryNode {
   id: string;
   parentId: string | null;
   systemKey?: string | null;
+  /** Statistics merge same-named categories; a node without a name is never merged. */
+  name?: string;
+  kind?: 'expense' | 'earning';
 }

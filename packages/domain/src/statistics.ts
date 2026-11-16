@@ -38,16 +38,43 @@ interface Classified {
   child: string | null;
 }
 
+/** Case- and whitespace-insensitive form used to match category names. */
+export const normalizeCategoryName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Maps every category id to the id that stands for its same-named group. Top-level categories
+ * merge by kind and name, sub-categories by merged parent and name; system and unnamed ones stay alone.
+ * The first id in sorted order wins so the choice is stable across requests.
+ */
+function canonicalIds(categories: Iterable<CategoryNode>): Map<string, string> {
+  const nodes = [...categories].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const canon = new Map<string, string>();
+  const firstByKey = new Map<string, string>();
+  const pick = (n: CategoryNode, parent: string) => {
+    if (n.systemKey || n.name === undefined) return n.id;
+    const key = `${n.kind ?? ''}\0${parent}\0${normalizeCategoryName(n.name)}`;
+    const first = firstByKey.get(key);
+    if (first !== undefined) return first;
+    firstByKey.set(key, n.id);
+    return n.id;
+  };
+  for (const n of nodes) if (!n.parentId) canon.set(n.id, pick(n, ''));
+  for (const n of nodes) if (n.parentId) canon.set(n.id, pick(n, canon.get(n.parentId) ?? n.parentId));
+  return canon;
+}
+
 /** Each in-scope transaction with the statistics group it counts toward (one or two entries). */
 function* classify(input: StatisticsInput): Generator<Classified> {
   const nodes = new Map<string, CategoryNode>();
   for (const c of input.categories) nodes.set(c.id, c);
+  const canon = canonicalIds(nodes.values());
+  const canonical = (id: string) => canon.get(id) ?? id;
 
   const place = (categoryId: string | null) => {
     const node = categoryId ? nodes.get(categoryId) : undefined;
     return node?.parentId
-      ? { top: node.parentId, child: node.id }
-      : { top: categoryId, child: null };
+      ? { top: canonical(node.parentId), child: canonical(node.id) }
+      : { top: categoryId === null ? null : canonical(categoryId), child: null };
   };
 
   for (const tx of input.txs) {
@@ -103,9 +130,12 @@ export function statisticsTransactionIds(
   input: StatisticsInput & { kind: StatisticsKind; categoryKey: string | null; childId?: string },
 ): string[] {
   const ids = new Set<string>();
+  const canon = canonicalIds(input.categories);
+  const categoryKey = input.categoryKey === null ? null : (canon.get(input.categoryKey) ?? input.categoryKey);
+  const childId = input.childId === undefined ? undefined : (canon.get(input.childId) ?? input.childId);
   for (const c of classify(input)) {
-    if (c.kind !== input.kind || c.top !== input.categoryKey) continue;
-    if (input.childId !== undefined && c.child !== input.childId) continue;
+    if (c.kind !== input.kind || c.top !== categoryKey) continue;
+    if (childId !== undefined && c.child !== childId) continue;
     ids.add(c.tx.id);
   }
   return [...ids];

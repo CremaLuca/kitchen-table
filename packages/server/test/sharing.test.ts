@@ -143,7 +143,11 @@ describe('a share limited to some accounts', () => {
       e.categoryId,
       ...e.children.map((c: any) => c.categoryId),
     ]);
-    expect(categoryIds).toContain(groceries);
+    const categoryNames = (await bob.get('/api/v1/categories')).body
+      .filter((c: any) => categoryIds.includes(c.id))
+      .map((c: any) => c.name);
+    // Same-named categories of both owners merge, so the id may be bob's twin of Groceries.
+    expect(categoryNames).toContain('Groceries');
     expect(categoryIds).not.toContain(secretCategory);
   });
 

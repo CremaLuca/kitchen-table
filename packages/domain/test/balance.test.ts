@@ -155,6 +155,59 @@ describe('categoryStatistics', () => {
   });
 });
 
+describe('same-name category merging', () => {
+  const range = { currency: 'EUR', from: '2026-10-01', to: '2026-10-31', timeZone: 'UTC' };
+  const txs = [
+    tx({ id: '1', type: 'expense', categoryId: 'food-a', amount: 100n }),
+    tx({ id: '2', type: 'expense', categoryId: 'food-b', amount: 200n }),
+    tx({ id: '3', type: 'expense', categoryId: 'groc-a', amount: 10n }),
+    tx({ id: '4', type: 'expense', categoryId: 'groc-b', amount: 20n }),
+    tx({ id: '5', type: 'expense', categoryId: 'misc-a', amount: 1n }),
+    tx({ id: '6', type: 'expense', categoryId: 'misc-b', amount: 2n }),
+    tx({ id: '7', type: 'earning', categoryId: 'food-e', amount: 5n }),
+    tx({ id: '8', type: 'expense', categoryId: 'fees-user', amount: 4n }),
+  ];
+  const categories = [
+    { id: 'food-a', parentId: null, name: 'Food', kind: 'expense' as const },
+    { id: 'food-b', parentId: null, name: '  fOOD ', kind: 'expense' as const },
+    { id: 'groc-a', parentId: 'food-a', name: 'Groceries', kind: 'expense' as const },
+    { id: 'groc-b', parentId: 'food-b', name: 'groceries', kind: 'expense' as const },
+    { id: 'misc-a', parentId: null, name: 'Misc', kind: 'expense' as const },
+    { id: 'misc-b', parentId: 'food-a', name: 'Misc', kind: 'expense' as const },
+    { id: 'food-e', parentId: null, name: 'Food', kind: 'earning' as const },
+    { id: 'fees-user', parentId: null, name: 'Fees', kind: 'expense' as const, systemKey: 'fees' },
+  ];
+  const input = { ...range, txs, categories };
+
+  it('merges top-level and sub-categories by normalized name, within a kind', () => {
+    const { expenses, earnings } = categoryStatistics(input);
+    expect(expenses).toContainEqual({
+      key: 'food-a',
+      total: 332n,
+      children: [
+        { key: 'groc-a', total: 30n },
+        { key: 'misc-b', total: 2n },
+      ],
+    });
+    expect(expenses).toContainEqual({ key: 'misc-a', total: 1n, children: [] });
+    expect(expenses).toContainEqual({ key: 'fees-user', total: 4n, children: [] });
+    expect(earnings).toEqual([{ key: 'food-e', total: 5n, children: [] }]);
+  });
+
+  it('drill-down by any id of the group lists every merged transaction', () => {
+    const ids = (categoryKey: string, childId?: string) =>
+      statisticsTransactionIds({
+        ...input,
+        kind: 'expense',
+        categoryKey,
+        ...(childId ? { childId } : {}),
+      }).sort();
+    expect(ids('food-b')).toEqual(['1', '2', '3', '4', '6']);
+    expect(ids('food-a', 'groc-b')).toEqual(['3', '4']);
+    expect(ids('misc-a')).toEqual(['5']);
+  });
+});
+
 describe('statisticsTransactionIds', () => {
   const txs = [
     tx({ id: '1', type: 'expense', categoryId: 'food' }),
