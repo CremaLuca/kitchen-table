@@ -18,17 +18,23 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useMutation } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, GripVertical, Pencil, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, Pencil, Search, X } from 'lucide-react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, newId, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
-import { useCategories, useInvalidateData, useReorderCategories } from '../../lib/queries';
+import {
+  useCategories,
+  useCategoryUsage,
+  useInvalidateData,
+  useReorderCategories,
+} from '../../lib/queries';
 import type { Category, OwnerRef } from '../../lib/types';
-import { cn } from '../../lib/utils';
+import { cn, searchHref } from '../../lib/utils';
 import { sameOwner } from '../money';
 import { OwnerSelect, useOwnerChoice } from '../owner-select';
-import { Button } from '../ui/button';
+import { Button, buttonVariants } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { ErrorText, Field } from '../ui/field';
 import { Input, Select } from '../ui/input';
@@ -124,6 +130,11 @@ export function CategoriesSection() {
     null,
   );
   const [deleting, setDeleting] = useState<Category | null>(null);
+  const usage = useCategoryUsage(deleting?.id ?? '', deleting !== null);
+  // If the count cannot be loaded the server still refuses a category in use.
+  const usageBlocked = usage.isPending
+    ? deleting !== null
+    : (usage.data?.transactionCount ?? 0) + (usage.data?.seriesCount ?? 0) > 0;
 
   const write = useMutation({
     mutationFn: (c: {
@@ -249,52 +260,62 @@ export function CategoriesSection() {
           {handle}
           <span className={cn('font-medium', KIND_TEXT[c.kind])}>{c.name}</span>
         </span>
-        {!c.system && (c.capabilities.write || c.capabilities.manage) && (
-          <span className="flex">
-            {c.capabilities.manage && (
-              <>
+        <span className="flex">
+          <Link
+            href={searchHref('category', c.name)}
+            aria-label={t('searchCategory')}
+            title={t('searchCategory')}
+            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+          >
+            <Search className="size-4" />
+          </Link>
+          {!c.system && (c.capabilities.write || c.capabilities.manage) && (
+            <>
+              {c.capabilities.manage && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('moveCategoryUp')}
+                    disabled={siblingsOf(c)[0]?.id === c.id}
+                    onClick={() => move(c, -1)}
+                  >
+                    <ChevronUp className="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('moveCategoryDown')}
+                    disabled={siblingsOf(c).at(-1)?.id === c.id}
+                    onClick={() => move(c, 1)}
+                  >
+                    <ChevronDown className="size-4" />
+                  </Button>
+                </>
+              )}
+              {c.capabilities.write && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={t('moveCategoryUp')}
-                  disabled={siblingsOf(c)[0]?.id === c.id}
-                  onClick={() => move(c, -1)}
+                  aria-label={t('rename')}
+                  onClick={() => setEditing({ id: c.id, name: c.name, parentId: c.parentId ?? '' })}
                 >
-                  <ChevronUp className="size-4" />
+                  <Pencil className="size-4" />
                 </Button>
+              )}
+              {c.capabilities.manage && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={t('moveCategoryDown')}
-                  disabled={siblingsOf(c).at(-1)?.id === c.id}
-                  onClick={() => move(c, 1)}
+                  aria-label={t('deleteCategory')}
+                  onClick={() => setDeleting(c)}
                 >
-                  <ChevronDown className="size-4" />
+                  <X className="size-4" />
                 </Button>
-              </>
-            )}
-            {c.capabilities.write && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('rename')}
-                onClick={() => setEditing({ id: c.id, name: c.name, parentId: c.parentId ?? '' })}
-              >
-                <Pencil className="size-4" />
-              </Button>
-            )}
-            {c.capabilities.manage && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('deleteCategory')}
-                onClick={() => setDeleting(c)}
-              >
-                <X className="size-4" />
-              </Button>
-            )}
-          </span>
-        )}
+              )}
+            </>
+          )}
+        </span>
       </div>
     );
 
@@ -408,10 +429,30 @@ export function CategoriesSection() {
         description={t('deleteCategoryBody', { name: deleting?.name ?? '' })}
         confirmLabel={t('deleteCategoryConfirm')}
         pending={remove.isPending}
+        confirmDisabled={usageBlocked}
         onConfirm={() => {
           if (deleting) remove.mutate(deleting.id, { onSettled: () => setDeleting(null) });
         }}
-      />
+      >
+        {usage.data && usage.data.transactionCount > 0 ? (
+          <p role="alert" className="flex flex-col gap-1 text-sm text-red-600">
+            {t('categoryHasTransactions', { count: usage.data.transactionCount })}
+            {deleting && (
+              <Link href={searchHref('category', deleting.name)} className="font-medium underline">
+                {t('showTransactions')}
+              </Link>
+            )}
+          </p>
+        ) : usage.data && usage.data.seriesCount > 0 ? (
+          <p role="alert" className="text-sm text-red-600">
+            {t('categoryInSeries')}
+          </p>
+        ) : usage.data ? (
+          <p role="status" className="text-sm text-green-700 dark:text-green-400">
+            {t('categoryNoTransactions')}
+          </p>
+        ) : null}
+      </ConfirmDialog>
     </Section>
   );
 }

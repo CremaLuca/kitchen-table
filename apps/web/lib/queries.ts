@@ -77,6 +77,24 @@ export const useAccounts = () =>
 export const useCategories = () =>
   useQuery({ queryKey: keys.categories, queryFn: () => unwrap(api.GET('/api/v1/categories')) });
 
+/** Transaction count behind an account delete; fetched only while `enabled`. */
+export const useAccountUsage = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['data', 'accountUsage', id] as const,
+    queryFn: () => unwrap(api.GET('/api/v1/accounts/{id}/usage', { params: { path: { id } } })),
+    enabled,
+    gcTime: 0,
+  });
+
+/** What blocks a category delete; fetched only while `enabled`. */
+export const useCategoryUsage = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['data', 'categoryUsage', id] as const,
+    queryFn: () => unwrap(api.GET('/api/v1/categories/{id}/usage', { params: { path: { id } } })),
+    enabled,
+    gcTime: 0,
+  });
+
 export interface ReorderCategories {
   kind: Category['kind'];
   parentId: string | null;

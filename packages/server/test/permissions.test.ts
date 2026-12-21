@@ -214,7 +214,14 @@ const crossUser: Record<string, () => Promise<void>> = {
     ).toBe(true);
   },
 
+  'GET /api/v1/categories/{id}/usage': async () => {
+    denied(await bob.get(`/api/v1/categories/${fx.category}/usage`));
+  },
+
   'GET /api/v1/accounts': async () => noLeak(await bob.get('/api/v1/accounts')),
+  'GET /api/v1/accounts/{id}/usage': async () => {
+    denied(await bob.get(`/api/v1/accounts/${fx.account}/usage`));
+  },
   'PUT /api/v1/accounts/{id}': async () => {
     denied(
       await bob.put(`/api/v1/accounts/${fx.account}`, {

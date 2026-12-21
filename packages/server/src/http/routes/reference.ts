@@ -1,7 +1,13 @@
 import { parseMinorUnits } from '@kitchen-table/domain';
 import { narrowActor, parseOwnerFilter, resolveOwner } from '../../authz';
-import { listAccounts, upsertAccount, deleteAccount } from '../../services/accounts';
 import {
+  accountTransactionCount,
+  listAccounts,
+  upsertAccount,
+  deleteAccount,
+} from '../../services/accounts';
+import {
+  categoryUsage,
   deleteCategory,
   listCategories,
   reorderCategories,
@@ -221,6 +227,30 @@ export function registerReference(app: App, deps: AppDeps): void {
 
   app.openapi(
     route({
+      method: 'get',
+      path: '/api/v1/categories/{id}/usage',
+      tags: ['Categories'],
+      security,
+      summary: 'What blocks deleting the category',
+      request: { params: z.object({ id: Uuid }) },
+      responses: {
+        200: json(
+          z.object({
+            transactionCount: z.number().int().min(0),
+            seriesCount: z.number().int().min(0).openapi({
+              description: 'Repeating transactions whose template uses the category',
+            }),
+          }),
+          'Usage counts',
+        ),
+        ...lookupErrors,
+      },
+    }),
+    async (c) => c.json(await categoryUsage(deps, c.get('actor'), c.req.valid('param').id), 200),
+  );
+
+  app.openapi(
+    route({
       method: 'delete',
       path: '/api/v1/categories/{id}',
       tags: ['Categories'],
@@ -306,6 +336,32 @@ export function registerReference(app: App, deps: AppDeps): void {
       );
       return c.json(serializeAccount(row, actor), 200);
     },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/accounts/{id}/usage',
+      tags: ['Accounts'],
+      security,
+      summary: 'How many transactions deleting the account would remove',
+      request: { params: z.object({ id: Uuid }) },
+      responses: {
+        200: json(z.object({ transactionCount: z.number().int().min(0) }), 'Usage counts'),
+        ...lookupErrors,
+      },
+    }),
+    async (c) =>
+      c.json(
+        {
+          transactionCount: await accountTransactionCount(
+            deps,
+            c.get('actor'),
+            c.req.valid('param').id,
+          ),
+        },
+        200,
+      ),
   );
 
   app.openapi(

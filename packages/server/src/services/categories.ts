@@ -196,6 +196,26 @@ export async function reorderCategories(
   });
 }
 
+/** What keeps a category from being deleted: transactions and repeating series that use it. */
+export async function categoryUsage(
+  ctx: ServiceContext,
+  actor: Actor,
+  id: string,
+): Promise<{ transactionCount: number; seriesCount: number }> {
+  const existing = await load(ctx, id);
+  if (!existing) throw new NotFoundError();
+  assertCan(actor, 'manage', existing);
+  const [tx] = await ctx.db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(transactions)
+    .where(eq(transactions.categoryId, id));
+  const [series] = await ctx.db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(repetitions)
+    .where(sql`${repetitions.template}->>'categoryId' = ${id}`);
+  return { transactionCount: tx?.n ?? 0, seriesCount: series?.n ?? 0 };
+}
+
 export async function deleteCategory(ctx: ServiceContext, actor: Actor, id: string): Promise<void> {
   const existing = await load(ctx, id);
   if (!existing) throw new NotFoundError();

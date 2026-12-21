@@ -47,6 +47,7 @@ export async function suggest(
     }
     case 'tag': {
       // Shares are account-scoped, so only owners the actor can write for are safe to list.
+      // The same name can exist once per owner; list it once.
       const rows = await ctx.db
         .select({ value: tags.name })
         .from(tags)
@@ -57,6 +58,7 @@ export async function suggest(
             exclude.length > 0 ? notInArray(tags.name, exclude) : undefined,
           ),
         )
+        .groupBy(tags.name)
         .orderBy(tags.name)
         .limit(LIMIT);
       return rows.map((r) => r.value);

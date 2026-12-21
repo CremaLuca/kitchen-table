@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useState, type FormEvent, type MutableRefObject } from 'react';
+import { useEffect, useId, useState, type FormEvent, type MutableRefObject } from 'react';
 import type { LocalDate } from '@kitchen-table/domain';
 import { api, newId, unwrap } from '../lib/api';
 import { syncConversion, type ConversionField, type ConversionState } from '../lib/conversion';
@@ -58,6 +58,7 @@ interface Props {
 /** Add/edit form for every transaction type; the caller makes sure settings and reference data are loaded. */
 export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Props) {
   const t = useTranslations('transaction');
+  const tagsId = useId();
   const tc = useTranslations('common');
   const errorText = useErrorText();
   const client = useQueryClient();
@@ -189,7 +190,7 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
     switch (type) {
       case 'expense':
       case 'earning':
-        return amount !== null && amount > 0n;
+        return amount !== null && amount >= 0n;
       case 'transfer':
         return (
           amount !== null &&
@@ -512,9 +513,13 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
       <Field label={t('name')}>
         <AutocompleteInput kind="name" value={name} onChange={setName} maxLength={200} />
       </Field>
-      <Field label={t('tags')}>
-        <TagInput value={tags} onChange={setTags} tabIndex={-1} />
-      </Field>
+      {/* Not a <label> wrapper: clicking its text would activate the first chip's remove button. */}
+      <div className="flex flex-col gap-1 text-sm">
+        <label htmlFor={tagsId} className="text-muted-foreground">
+          {t('tags')}
+        </label>
+        <TagInput id={tagsId} value={tags} onChange={setTags} tabIndex={-1} />
+      </div>
       <Field label={t('notes')}>
         <Textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
       </Field>

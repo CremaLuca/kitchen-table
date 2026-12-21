@@ -41,7 +41,7 @@ An “expense” is a transaction of money from a registered account to outside.
 * (Expense )category (selectable from list)
 * (Expense )sub-category (selectable from list)
 
-In the UI the amount is a positive value.
+In the UI the amount is a positive value; expenses and earnings may also be zero.
 
 ### Earning
 

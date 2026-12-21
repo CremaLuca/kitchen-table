@@ -253,7 +253,11 @@ describe('validation', () => {
   });
 
   it.each([
-    ['zero amount', () => ({ type: 'expense', amount: '0' }), 'invalid_amount'],
+    [
+      'zero transfer',
+      () => ({ type: 'transfer', amount: '0', destinationAccountId: randomUUID() }),
+      'invalid_amount',
+    ],
     ['unknown currency', () => ({ type: 'expense', currency: 'ZZZ' }), 'unknown_currency'],
     [
       'same-currency conversion',
@@ -280,6 +284,13 @@ describe('validation', () => {
     const r = await put(over());
     expect(r.status).toBe(422);
     expect(r.body.code).toBe(code);
+  });
+
+  it('accepts a zero amount on expenses and earnings', async () => {
+    const zeroExpense = await put({ type: 'expense', amount: '0' });
+    expect(zeroExpense.status).toBe(200);
+    expect(zeroExpense.body.amount).toBe('0');
+    expect((await put({ type: 'earning', amount: '0', categoryId: salary })).status).toBe(200);
   });
 
   it('rejects an adjustment that changes nothing', async () => {
@@ -347,7 +358,7 @@ describe('database CHECK constraints guard each type', () => {
     ['adjustment with a category', () => ({ type: 'adjustment', categoryId: groceries })],
     ['zero adjustment', () => ({ type: 'adjustment', amount: 0n })],
     ['expense with a fee', () => ({ type: 'expense', fee: 1n })],
-    ['non-positive expense', () => ({ type: 'expense', amount: 0n })],
+    ['negative expense', () => ({ type: 'expense', amount: -1n })],
   ])('rejects %s', async (_n, values) => {
     const err = await insert(values()).then(
       () => null,

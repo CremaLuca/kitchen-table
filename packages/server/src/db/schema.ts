@@ -337,7 +337,7 @@ export const transactions = pgTable(
     check(
       'transactions_expense_earning_shape',
       sql`${t.type} not in ('expense','earning') or (
-        ${t.amount} > 0 and ${t.destinationAccountId} is null and ${t.fee} is null
+        ${t.amount} >= 0 and ${t.destinationAccountId} is null and ${t.fee} is null
         and ${t.destinationCurrency} is null and ${t.destinationAmount} is null)`,
     ),
     check(

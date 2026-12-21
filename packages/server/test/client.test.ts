@@ -32,11 +32,24 @@ it('the generated, typed client talks to the API', async () => {
     current: '2500',
   });
 
-  const bad = await api.PUT('/api/v1/transactions/{id}', {
+  const zero = await api.PUT('/api/v1/transactions/{id}', {
     params: { path: { id: randomUUID() } },
     body: {
       type: 'expense',
       accountId: id,
+      occurredAt: '2026-10-01T10:00:00Z',
+      currency: 'EUR',
+      amount: '0',
+    },
+  });
+  expect(zero.response.status).toBe(200);
+
+  const bad = await api.PUT('/api/v1/transactions/{id}', {
+    params: { path: { id: randomUUID() } },
+    body: {
+      type: 'transfer',
+      accountId: id,
+      destinationAccountId: randomUUID(),
       occurredAt: '2026-10-01T10:00:00Z',
       currency: 'EUR',
       amount: '0',

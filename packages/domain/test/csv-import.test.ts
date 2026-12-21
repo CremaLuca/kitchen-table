@@ -128,6 +128,26 @@ describe('mapRow', () => {
     expect(code({ type: 'expense', ...e, source_amount: '1,5' })).toBe('invalid_amount');
     expect(code({ type: 'expense', ...e, source_amount: '-1' })).toBe('invalid_amount');
     expect(code({ type: 'expense', ...e, source_amount: '' })).toBe('invalid_amount');
+    expect(ok({ type: 'expense', ...e, source_amount: '0' }).amount).toBe('0');
+    expect(
+      ok({
+        type: 'earning',
+        destination_account: 'Main',
+        destination_currency: 'EUR',
+        destination_amount: '0.00',
+      }).amount,
+    ).toBe('0.00');
+    expect(
+      code({
+        type: 'transfer',
+        source_account: 'A',
+        destination_account: 'B',
+        source_currency: 'EUR',
+        source_amount: '0',
+        destination_currency: 'EUR',
+        destination_amount: '0',
+      }),
+    ).toBe('invalid_amount');
     expect(code({ type: 'expense', ...e, source_currency: 'e', source_amount: '1' })).toBe(
       'invalid_currency',
     );

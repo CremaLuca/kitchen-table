@@ -330,9 +330,9 @@ async function buildValues(
     case 'expense':
     case 'earning': {
       need(
-        input.amount !== undefined && input.amount > 0n,
+        input.amount !== undefined && input.amount >= 0n,
         'invalid_amount',
-        'Amount must be positive',
+        'Amount cannot be negative',
       );
       let categoryId: string | null = null;
       if (input.categoryId) {

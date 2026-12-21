@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { api, newId, unwrap } from '../lib/api';
 import { useErrorText } from '../lib/hooks';
-import { useCurrencies, useInvalidateData, useOwners } from '../lib/queries';
+import { useAccountUsage, useCurrencies, useInvalidateData, useOwners } from '../lib/queries';
 import type { Account, OwnerRef } from '../lib/types';
 import { AccountTypeSelect } from './account-type-select';
 import { AmountInput } from './amount-input';
@@ -73,6 +73,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
   const [hidden, setHidden] = useState(account?.hidden ?? false);
   const [initial, setInitial] = useState<bigint | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const usage = useAccountUsage(id, confirmDelete && account !== null);
 
   const changeOwner = (next: OwnerRef) => {
     setOwner(next);
@@ -148,11 +149,16 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
         {t('hidden')}
       </label>
 
-      {confirmDelete && (
-        <p role="alert" className="text-sm text-red-600">
-          {t('deleteWarning')}
-        </p>
-      )}
+      {confirmDelete &&
+        (usage.data?.transactionCount === 0 ? (
+          <p role="status" className="text-sm text-green-700 dark:text-green-400">
+            {t('deleteNoTransactions')}
+          </p>
+        ) : (
+          <p role="alert" className="text-sm text-red-600">
+            {t('deleteWarning')}
+          </p>
+        ))}
       <ErrorText message={errorText(save.error ?? remove.error)} />
 
       <div className="flex gap-2">

@@ -149,8 +149,12 @@ function currencyOf(value: string, label: string): string {
   return code;
 }
 
-/** Validates decimal text: `signed` (adjustments) is non-zero, `positive` above zero, `fee` zero or more. */
-function amountOf(value: string, label: string, mode: 'signed' | 'positive' | 'fee'): string {
+/** Validates decimal text: `signed` (adjustments) is non-zero, `positive` above zero, `non-negative` zero or more. */
+function amountOf(
+  value: string,
+  label: string,
+  mode: 'signed' | 'positive' | 'non-negative',
+): string {
   const text = value.trim();
   let units: bigint;
   try {
@@ -161,7 +165,8 @@ function amountOf(value: string, label: string, mode: 'signed' | 'positive' | 'f
   if (mode === 'signed' && units === 0n) return fail('invalid_amount', `${label} cannot be zero`);
   if (mode === 'positive' && units <= 0n)
     return fail('invalid_amount', `${label} must be positive`);
-  if (mode === 'fee' && units < 0n) return fail('invalid_amount', `${label} cannot be negative`);
+  if (mode === 'non-negative' && units < 0n)
+    return fail('invalid_amount', `${label} cannot be negative`);
   return text.replace(/^\+/, '');
 }
 
@@ -206,26 +211,22 @@ export function mapRow(cells: Record<string, string>, timeZone: string): RowResu
       fee: '',
     };
 
-    const source = () => ({
+    const source = (mode: 'signed' | 'positive' | 'non-negative' = 'positive') => ({
       account: text('source_account') || fail('missing_account', 'source_account is empty'),
       currency: currencyOf(get('source_currency'), 'source_currency'),
-      amount: amountOf(
-        get('source_amount'),
-        'source_amount',
-        type === 'adjustment' ? 'signed' : 'positive',
-      ),
+      amount: amountOf(get('source_amount'), 'source_amount', mode),
     });
-    const destination = () => ({
+    const destination = (mode: 'positive' | 'non-negative' = 'positive') => ({
       account:
         text('destination_account') || fail('missing_account', 'destination_account is empty'),
       currency: currencyOf(get('destination_currency'), 'destination_currency'),
-      amount: amountOf(get('destination_amount'), 'destination_amount', 'positive'),
+      amount: amountOf(get('destination_amount'), 'destination_amount', mode),
     });
 
     switch (type) {
       case 'expense':
       case 'earning': {
-        const side = type === 'expense' ? source() : destination();
+        const side = type === 'expense' ? source('non-negative') : destination('non-negative');
         Object.assign(row, { account: side.account, currency: side.currency, amount: side.amount });
         row.category = text('category');
         row.subcategory = text('subcategory');
@@ -235,7 +236,7 @@ export function mapRow(cells: Record<string, string>, timeZone: string): RowResu
         break;
       }
       case 'adjustment': {
-        const side = source();
+        const side = source('signed');
         Object.assign(row, { account: side.account, currency: side.currency, amount: side.amount });
         break;
       }
@@ -264,7 +265,7 @@ export function mapRow(cells: Record<string, string>, timeZone: string): RowResu
             return fail('amount_mismatch', 'source_amount and destination_amount differ');
           }
           row.destinationAccount = to.account;
-          if (get('fee')) row.fee = amountOf(get('fee'), 'fee', 'fee');
+          if (get('fee')) row.fee = amountOf(get('fee'), 'fee', 'non-negative');
         }
         break;
       }

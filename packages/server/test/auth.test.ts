@@ -157,6 +157,32 @@ describe('suggestions', () => {
     ]);
   });
 
+  it('lists a tag once when several owners have it', async () => {
+    const s = await t.newUser('suggdup');
+    const group = (await s.post('/api/v1/groups', { name: 'Dup crew' })).body.id as string;
+    const accounts = [
+      { id: '55555555-5555-4555-8555-555555555555', owner: {} },
+      { id: '66666666-6666-4666-8666-666666666666', owner: { ownerType: 'group', ownerId: group } },
+    ];
+    for (const [i, a] of accounts.entries()) {
+      await s.put(`/api/v1/accounts/${a.id}`, {
+        ...a.owner,
+        name: `Acc ${i}`,
+        type: 'cash',
+        defaultCurrency: 'EUR',
+      });
+      await s.put(`/api/v1/transactions/00000000-0000-4000-8000-0000000002${i}0`, {
+        type: 'expense',
+        accountId: a.id,
+        currency: 'EUR',
+        amount: '100',
+        occurredAt: '2026-10-20T10:00:00Z',
+        tags: ['groceries'],
+      });
+    }
+    expect((await s.get('/api/v1/suggestions?kind=tag')).body).toEqual(['groceries']);
+  });
+
   it('stores built-in account types as keys and custom types as typed', async () => {
     const s = await t.newUser('types');
     const put = (id: string, type: string) =>

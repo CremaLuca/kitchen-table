@@ -10,6 +10,7 @@ vi.mock('../lib/api', async (orig) => ({
 }));
 
 import { AutocompleteInput, TagInput } from '../components/autocomplete-input';
+import { Field } from '../components/ui/field';
 import { renderApp } from './render';
 
 const reply = (data: string[]) => ({ data, response: { ok: true } });
@@ -172,6 +173,24 @@ describe('TagInput', () => {
         }),
       ),
     );
+  });
+
+  it('adds a tapped suggestion inside a label next to existing chips', async () => {
+    get.mockImplementation(async () => reply(['beta']));
+    const user = userEvent.setup();
+    function Wrapped() {
+      const [v, setV] = useState<string[]>(['alpha']);
+      return (
+        <Field label="Wrapped tags">
+          <TagInput value={v} onChange={setV} />
+        </Field>
+      );
+    }
+    renderApp(<Wrapped />);
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'beta' }));
+    expect(screen.getByRole('button', { name: 'Remove tag alpha' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove tag beta' })).toBeInTheDocument();
   });
 
   it('does not add the typed text when a suggestion is tapped', async () => {

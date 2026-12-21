@@ -217,6 +217,20 @@ describe('TransactionForm conversion', () => {
     expect(save).toBeEnabled();
   });
 
+  it('allows a zero amount for expenses and earnings only', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.selectOptions(screen.getByLabelText('Account'), 'Main');
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    await user.type(screen.getByLabelText('Amount'), '0');
+    expect(save).toBeEnabled();
+    await user.click(screen.getByRole('tab', { name: 'Earning' }));
+    expect(save).toBeEnabled();
+    await user.click(screen.getByRole('tab', { name: 'Transfer' }));
+    expect(save).toBeDisabled();
+  });
+
   it('starts with no account chosen', () => {
     show();
     expect(screen.getByLabelText('Account')).toHaveValue('');

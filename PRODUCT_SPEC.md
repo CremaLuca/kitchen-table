@@ -33,7 +33,7 @@ Out of scope for v1 (decided):
 - No automatic currency conversion anywhere; totals, budgets, statistics and net worth are per currency
 - Balance adjustments (including initial balances) are excluded from budgets, statistics and earnings/expenses sums
 - Categories are per owner (user or group), seeded from translated instance defaults
-- A category with transactions cannot be deleted
+- A category with transactions cannot be deleted; the settings screen links to a search for them, and every category has a search shortcut
 - Days are bucketed in the user's timezone; the first day of the week is a user setting (the UI offers Monday, Saturday or Sunday)
 - Recurring transactions are generated lazily, with optional end date; edits target one, this-and-future, or all; projected balances go as far as the user's date picker (at most 10 years); reads without an end date generate up to one year ahead
 - Balance adjustments cannot repeat; a skipped occurrence is a tombstone and stays skipped; detached occurrences survive bulk edits and deletes
@@ -47,7 +47,8 @@ Out of scope for v1 (decided):
 - Search keywords are written `_name:`, `_note:`, etc.; there is no legacy form without the underscore
 - Admin can create a one-time password-reset link and delete users (personal data deleted, memberships removed, group transactions kept)
 - Transfers are single-currency; the fee is in that currency
-- Deleting an account deletes its transactions permanently; backups are the user's job
+- Deleting an account deletes its transactions permanently; backups are the user's job. The delete confirmation says so only when the account has transactions
+- Expense and earning amounts may be zero; transfers, conversions and their destination amounts must be positive, balance adjustments non-zero
 - Budgets are monthly or yearly, always starting on the 1st, no rollover
 - Budget bar: green below budget, orange from budget to budget x 1.3333, red above
 - Notification when an expense (created or edited) pushes a category over budget (not to the author); transfers notify the viewers of both accounts

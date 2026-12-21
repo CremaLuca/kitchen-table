@@ -161,7 +161,11 @@ export function AutocompleteInput({
               role="option"
               aria-selected={i === active}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(s)}
+              // Keeps an enclosing <label> from forwarding the click to its first button.
+              onClick={(e) => {
+                e.preventDefault();
+                pick(s);
+              }}
               className={cn(
                 'cursor-pointer truncate px-3 py-2 text-sm hover:bg-muted',
                 i === active && 'bg-muted',

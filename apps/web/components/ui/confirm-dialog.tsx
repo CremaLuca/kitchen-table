@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Dialog } from 'radix-ui';
+import type { ReactNode } from 'react';
 import { Button } from './button';
 
 interface ConfirmDialogProps {
@@ -13,6 +14,9 @@ interface ConfirmDialogProps {
   pending?: boolean;
   /** Focus the confirm button instead of the first control. */
   autoFocusConfirm?: boolean;
+  /** Extra content under the description, e.g. a status line. */
+  children?: ReactNode;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
 }
 
@@ -24,6 +28,8 @@ export function ConfirmDialog({
   confirmLabel,
   pending,
   autoFocusConfirm,
+  children,
+  confirmDisabled,
   onConfirm,
 }: ConfirmDialogProps) {
   const t = useTranslations('common');
@@ -42,11 +48,17 @@ export function ConfirmDialog({
           <Dialog.Description className="text-sm text-muted-foreground">
             {description}
           </Dialog.Description>
+          {children}
           <div className="flex justify-end gap-2">
             <Dialog.Close asChild>
               <Button variant="outline">{t('cancel')}</Button>
             </Dialog.Close>
-            <Button variant="danger" data-confirm disabled={pending} onClick={onConfirm}>
+            <Button
+              variant="danger"
+              data-confirm
+              disabled={pending || confirmDisabled}
+              onClick={onConfirm}
+            >
               {confirmLabel}
             </Button>
           </div>

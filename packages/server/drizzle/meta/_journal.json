@@ -57,6 +57,13 @@
       "when": 1794233020810,
       "tag": "0007_little_jackpot",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797853251941,
+      "tag": "0008_flippant_steel_serpent",
+      "breakpoints": true
     }
   ]
 }

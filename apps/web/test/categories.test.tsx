@@ -3,10 +3,15 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { put, post, del } = vi.hoisted(() => ({ put: vi.fn(), post: vi.fn(), del: vi.fn() }));
+const { put, post, del, get } = vi.hoisted(() => ({
+  put: vi.fn(),
+  post: vi.fn(),
+  del: vi.fn(),
+  get: vi.fn(),
+}));
 vi.mock('../lib/api', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  api: { PUT: put, POST: post, DELETE: del },
+  api: { PUT: put, POST: post, DELETE: del, GET: get },
 }));
 
 import { CategoriesSection } from '../components/settings/categories';
@@ -55,13 +60,50 @@ const shownNames = () =>
 const nameEl = (name: string) =>
   screen.getAllByText(name).find((e) => e.classList.contains('font-medium'))!;
 
+const usageOf =
+  (data: { transactionCount: number; seriesCount: number }) => async (path: string) => {
+    if (!path.endsWith('/usage')) throw new Error('not mocked');
+    return { data, response: { ok: true } };
+  };
+
 beforeEach(() => {
   put.mockReset().mockResolvedValue({ data: {}, response: { ok: true } });
   post.mockReset().mockResolvedValue({ data: undefined, response: { ok: true } });
   del.mockReset().mockResolvedValue({ data: undefined, response: { ok: true } });
+  get.mockReset().mockImplementation(usageOf({ transactionCount: 0, seriesCount: 0 }));
 });
 
 describe('categories settings', () => {
+  it('says a category has no transactions and allows deleting it', async () => {
+    const user = userEvent.setup();
+    renderApp(<CategoriesSection />, seed());
+    await user.click(screen.getAllByRole('button', { name: 'Delete category' })[0]!);
+    expect(await screen.findByText('This category has no transactions.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+  });
+
+  it('warns about transactions with a search link and blocks deleting', async () => {
+    get.mockImplementation(usageOf({ transactionCount: 3, seriesCount: 0 }));
+    const user = userEvent.setup();
+    renderApp(<CategoriesSection />, seed());
+    await user.click(screen.getAllByRole('button', { name: 'Delete category' })[0]!);
+    expect(await screen.findByText(/has 3 transactions and cannot be deleted/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show transactions' })).toHaveAttribute(
+      'href',
+      `/search?q=${encodeURIComponent('_category: "Food"')}`,
+    );
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
+  it('links every category to a search for it', () => {
+    renderApp(<CategoriesSection />, seed());
+    const links = screen.getAllByRole('link', { name: 'Search transactions in this category' });
+    expect(links[0]).toHaveAttribute(
+      'href',
+      `/search?q=${encodeURIComponent('_category: "Food"')}`,
+    );
+  });
+
   it('asks for confirmation before deleting a category', async () => {
     const user = userEvent.setup();
     renderApp(<CategoriesSection />, seed());
@@ -70,6 +112,7 @@ describe('categories settings', () => {
     expect(del).not.toHaveBeenCalled();
     await user.click(screen.getAllByRole('button', { name: 'Delete category' })[0]!);
     expect(screen.getByText('Delete this category?')).toBeInTheDocument();
+    await screen.findByText('This category has no transactions.');
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(del).toHaveBeenCalledTimes(1);
     expect(del.mock.calls[0]![1]).toEqual({ params: { path: { id: 'food' } } });

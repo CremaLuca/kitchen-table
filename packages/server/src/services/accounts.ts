@@ -1,5 +1,5 @@
 import { normalizeAccountType } from '@kitchen-table/domain';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { assertCan, can, type Actor, type OwnerRef } from '../authz';
 import { resolveWrite, sameValues } from '../concurrency';
 import type { ServiceContext } from '../context';
@@ -98,6 +98,20 @@ export async function upsertAccount(
     .where(eq(accounts.id, id))
     .returning();
   return row!;
+}
+
+/** Number of transactions deleting the account would remove, transfers to it included. */
+export async function accountTransactionCount(
+  ctx: ServiceContext,
+  actor: Actor,
+  id: string,
+): Promise<number> {
+  await loadAccount(ctx, actor, id, 'manage');
+  const [row] = await ctx.db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(transactions)
+    .where(or(eq(transactions.accountId, id), eq(transactions.destinationAccountId, id)));
+  return row?.n ?? 0;
 }
 
 /** Permanently removes the account and, by cascade, every transaction that touches it. */

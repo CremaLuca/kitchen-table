@@ -1,62 +1,30 @@
 // Regenerates the PWA icons in apps/web/public/icons: `pnpm tsx scripts/icons.ts`.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deflateSync } from 'node:zlib';
+import sharp from 'sharp';
 
 const out = resolve(dirname(fileURLToPath(import.meta.url)), '../apps/web/public/icons');
-const BACKGROUND = [0xdc, 0x26, 0x26];
-const FOREGROUND = [0xff, 0xff, 0xff];
+const CART = '#0f172a';
+const HEART = '#dc2626';
 
-const crcTable = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(buf: Buffer): number {
-  let c = 0xffffffff;
-  for (const byte of buf) c = crcTable[(c ^ byte) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function chunk(type: string, data: Buffer): Buffer {
-  const head = Buffer.alloc(4);
-  head.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type), data]);
-  const tail = Buffer.alloc(4);
-  tail.writeUInt32BE(crc32(body));
-  return Buffer.concat([head, body, tail]);
-}
-
-/** Red square with a white plus; the plus stays inside the 80% maskable safe zone. */
-function icon(size: number): Buffer {
-  const half = size / 2;
-  const arm = size * 0.28;
-  const thickness = size * 0.09;
-  const rows: Buffer[] = [];
-  for (let y = 0; y < size; y++) {
-    const row = Buffer.alloc(1 + size * 3);
-    for (let x = 0; x < size; x++) {
-      const dx = Math.abs(x + 0.5 - half);
-      const dy = Math.abs(y + 0.5 - half);
-      const plus = (dx <= thickness && dy <= arm) || (dy <= thickness && dx <= arm);
-      const [r, g, b] = plus ? FOREGROUND : BACKGROUND;
-      row.set([r!, g!, b!], 1 + x * 3);
-    }
-    rows.push(row);
-  }
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.concat(rows))),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
+// White disc on a transparent square. The cart (with the heart) is scaled so its farthest point sits at 90%
+// of the disc radius; the heart is drawn first so the white basket hides its lower half.
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <circle cx="256" cy="256" r="256" fill="#ffffff"/>
+  <g transform="translate(256 256) scale(1.12) translate(-257 -251.5)">
+    <path transform="translate(161.4 56.5) scale(10.8)" fill="${HEART}" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+    <path d="M100 140H158L208 330H380" fill="none" stroke="${CART}" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M168 188H414L384 290H196Z" fill="#ffffff" stroke="${CART}" stroke-width="24" stroke-linejoin="round"/>
+    <circle cx="226" cy="388" r="26" fill="${CART}"/>
+    <circle cx="362" cy="388" r="26" fill="${CART}"/>
+  </g>
+</svg>`;
 
 mkdirSync(out, { recursive: true });
-for (const size of [192, 512]) writeFileSync(resolve(out, `icon-${size}.png`), icon(size));
+for (const size of [192, 512]) {
+  await sharp(Buffer.from(svg))
+    .resize(size, size)
+    .png()
+    .toFile(resolve(out, `icon-${size}.png`));
+}

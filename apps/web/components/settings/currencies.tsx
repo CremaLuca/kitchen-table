@@ -2,12 +2,14 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { Pencil, X } from 'lucide-react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
-import { api, unwrap } from '../../lib/api';
+import { ApiError, api, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
 import { keys, useCurrencies } from '../../lib/queries';
 import type { OwnerRef } from '../../lib/types';
+import { searchHref } from '../../lib/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import { sameOwner } from '../money';
 import { OwnerSelect, useOwnerChoice } from '../owner-select';
@@ -154,7 +156,20 @@ export function CurrenciesSection() {
           />
         </Field>
         <div className="col-span-3 flex flex-col gap-2">
-          <ErrorText message={errorText(save.error ?? remove.error)} />
+          {remove.error instanceof ApiError && remove.error.code === 'currency_in_use' ? (
+            <p role="alert" className="flex flex-col gap-1 text-sm text-red-600">
+              {t('currencyInUse', { code: remove.variables?.code ?? '' })}
+              <Link
+                href={searchHref('currency', remove.variables?.code ?? '')}
+                className="font-medium underline"
+              >
+                {t('showCurrencyTransactions', { code: remove.variables?.code ?? '' })}
+              </Link>
+            </p>
+          ) : (
+            <ErrorText message={errorText(remove.error)} />
+          )}
+          <ErrorText message={errorText(save.error)} />
           <Button
             type="submit"
             disabled={save.isPending || !current?.capabilities.write}
