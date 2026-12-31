@@ -50,11 +50,14 @@ function validate(values: Partial<SettingsValues>): void {
   }
 }
 
-/** Creates the singleton row on first use; language comes from the deployment env. */
-export async function ensureDefaultSettings(db: Db, config: Pick<AppConfig, 'defaultLanguage'>) {
+/** Creates the singleton row on first use; language and timezone come from the deployment env. */
+export async function ensureDefaultSettings(
+  db: Db,
+  config: Pick<AppConfig, 'defaultLanguage' | 'defaultTimezone'>,
+) {
   await db
     .insert(defaultSettings)
-    .values({ id: 1, language: config.defaultLanguage })
+    .values({ id: 1, language: config.defaultLanguage, timezone: config.defaultTimezone })
     .onConflictDoNothing();
 }
 

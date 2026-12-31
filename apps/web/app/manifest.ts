@@ -1,12 +1,13 @@
 import type { MetadataRoute } from 'next';
 import { DEFAULT_THEME_COLOR, accentColor } from '../lib/accent';
+import { appName } from '../lib/instance';
 
 export const dynamic = 'force-dynamic';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Kitchen table',
-    short_name: 'Kitchen table',
+    name: appName(),
+    short_name: appName(),
     id: '/',
     scope: '/',
     start_url: '/',

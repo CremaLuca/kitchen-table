@@ -97,7 +97,12 @@ export async function createGroup(
       createdAt: now,
       updatedAt: now,
     });
-    await seedOwner(tx, { ownerType: 'group', ownerId: g!.id }, language);
+    await seedOwner(
+      tx,
+      { ownerType: 'group', ownerId: g!.id },
+      language,
+      ctx.config.defaultCurrencies,
+    );
     return g!;
   });
   return toDto(row, 'admin');

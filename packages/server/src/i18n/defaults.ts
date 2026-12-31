@@ -14,10 +14,23 @@ const c = (code: string, precision: number, en: string, it: string): CurrencySee
   name: { en, it },
 });
 
-export const CURRENCY_SEEDS: readonly CurrencySeed[] = [
+const NAMED_CURRENCIES: readonly CurrencySeed[] = [
   c('EUR', 2, 'Euro', 'Euro'),
   c('USD', 2, 'US Dollar', 'Dollaro statunitense'),
 ];
+
+/** Name and precision of an ISO 4217 currency; the hand-written names win over the ICU ones. */
+export function currencySeed(code: string): CurrencySeed {
+  const named = NAMED_CURRENCIES.find((s) => s.code === code);
+  if (named) return named;
+  const precision = new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency: code,
+  }).resolvedOptions().maximumFractionDigits!;
+  const name = (language: Language) =>
+    new Intl.DisplayNames(language, { type: 'currency' }).of(code)!;
+  return c(code, precision, name('en'), name('it'));
+}
 
 export interface CategorySeed {
   key: string;

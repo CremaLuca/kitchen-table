@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { api, newId, unwrap } from '../lib/api';
 import { useErrorText } from '../lib/hooks';
+import { usePreferredCurrency } from '../lib/preferred-currency';
 import { useAccountUsage, useCurrencies, useInvalidateData, useOwners } from '../lib/queries';
 import type { Account, OwnerRef } from '../lib/types';
 import { AccountTypeSelect } from './account-type-select';
@@ -54,6 +55,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
   const invalidate = useInvalidateData();
   const currencies = useCurrencies().data ?? [];
   const writable = useWritableOwners();
+  const preferred = usePreferredCurrency();
 
   const [id] = useState(() => account?.id ?? newId());
   const [owner, setOwner] = useState<OwnerRef>(
@@ -66,7 +68,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
   const [description, setDescription] = useState(account?.description ?? '');
   const [currency, setCurrency] = useState(
     account?.defaultCurrency ??
-      ownCurrencies.find((c) => c.code === 'EUR')?.code ??
+      ownCurrencies.find((c) => c.code === preferred)?.code ??
       ownCurrencies[0]?.code ??
       '',
   );
@@ -79,7 +81,7 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
     setOwner(next);
     const own = currencies.filter((c) => sameOwner(c, next));
     if (!own.some((c) => c.code === currency)) {
-      setCurrency(own.find((c) => c.code === 'EUR')?.code ?? own[0]?.code ?? '');
+      setCurrency(own.find((c) => c.code === preferred)?.code ?? own[0]?.code ?? '');
     }
   };
 

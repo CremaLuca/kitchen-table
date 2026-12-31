@@ -2,7 +2,7 @@ import type { Language } from '../config';
 import type { Db } from '../db';
 import { categories, currencies, type OwnerType } from '../db/schema';
 import {
-  CURRENCY_SEEDS,
+  currencySeed,
   EARNING_CATEGORY_SEEDS,
   EXPENSE_CATEGORY_SEEDS,
   FEES_CATEGORY_NAME,
@@ -15,11 +15,12 @@ export async function seedOwner(
   db: Db,
   owner: { ownerType: OwnerType; ownerId: string },
   language: Language,
+  currencyCodes: readonly string[],
 ): Promise<void> {
   await db
     .insert(currencies)
     .values(
-      CURRENCY_SEEDS.map((c) => ({
+      currencyCodes.map(currencySeed).map((c) => ({
         ...owner,
         code: c.code,
         name: c.name[language],

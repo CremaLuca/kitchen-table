@@ -1,3 +1,4 @@
+import { isValidTimeZone } from '@kitchen-table/domain';
 import { z } from 'zod';
 
 export const LANGUAGES = ['en', 'it'] as const;
@@ -7,6 +8,24 @@ const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v);
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess(emptyToUndefined, schema.optional());
 
+const currencyList = z
+  .string()
+  .transform((v) => [
+    ...new Set(
+      v
+        .split(',')
+        .map((c) => c.trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ])
+  .pipe(
+    z.array(
+      z.string().refine((c) => Intl.supportedValuesOf('currency').includes(c), {
+        message: 'not an ISO 4217 currency code',
+      }),
+    ),
+  );
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   ADMIN_USERNAME: z.string().min(3).max(30),
@@ -14,6 +33,9 @@ const envSchema = z.object({
   ADMIN_NAME: optional(z.string().min(1)),
   ADMIN_EMAIL: optional(z.email()),
   DEFAULT_LANGUAGE: z.enum(LANGUAGES).default('en'),
+  DEFAULT_TIMEZONE: optional(z.string().refine(isValidTimeZone, 'unknown timezone')),
+  DEFAULT_CURRENCIES: optional(currencyList),
+  APP_NAME: optional(z.string()),
   PUBLIC_URL: z.url(),
   AUTH_BASE_URL: optional(z.url()),
   BETTER_AUTH_SECRET: z.string().min(32),
@@ -36,6 +58,11 @@ export interface AppConfig {
   databaseUrl: string;
   admin: { username: string; password: string; name: string; email: string | undefined };
   defaultLanguage: Language;
+  /** Seeds the instance defaults on first start only. */
+  defaultTimezone: string | undefined;
+  /** Seeded for every new user and group. */
+  defaultCurrencies: readonly string[];
+  appName: string;
   publicUrl: string;
   authBaseUrl: string;
   authSecret: string;
@@ -71,6 +98,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       email: e.ADMIN_EMAIL,
     },
     defaultLanguage: e.DEFAULT_LANGUAGE,
+    defaultTimezone: e.DEFAULT_TIMEZONE,
+    defaultCurrencies: e.DEFAULT_CURRENCIES?.length ? e.DEFAULT_CURRENCIES : ['EUR', 'USD'],
+    appName: e.APP_NAME?.trim() || 'Kitchen table',
     publicUrl,
     authBaseUrl: (e.AUTH_BASE_URL ?? publicUrl).replace(/\/+$/, ''),
     authSecret: e.BETTER_AUTH_SECRET,

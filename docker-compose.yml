@@ -34,6 +34,13 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       # Language for new users and seeded categories: en or it.
       DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-en}
+      # Currencies seeded for new users and groups, as comma-separated ISO codes (default EUR,USD).
+      # The first one is preselected for new accounts.
+      DEFAULT_CURRENCIES: ${DEFAULT_CURRENCIES:-}
+      # Instance default timezone, e.g. Europe/Rome (default UTC). Read at first start only.
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-}
+      # Name shown in the browser, the installed app and emails (default: Kitchen table).
+      APP_NAME: ${APP_NAME:-}
       # Optional accent color for buttons and the browser theme color, as #rrggbb (default: red).
       ACCENT_COLOR: ${ACCENT_COLOR:-}
       # Address users reach the app at, used in invite links and for origin checks.

@@ -25,22 +25,22 @@ async function deliver(deps: Deps, message: MailMessage): Promise<boolean> {
 
 const TEXT = {
   en: {
-    inviteSubject: (inviter: string) => `${inviter} invited you to Kitchen table`,
-    inviteGroupSubject: (inviter: string, group: string) =>
-      `${inviter} invited you to the group "${group}" on Kitchen table`,
+    inviteSubject: (inviter: string, app: string) => `${inviter} invited you to ${app}`,
+    inviteGroupSubject: (inviter: string, group: string, app: string) =>
+      `${inviter} invited you to the group "${group}" on ${app}`,
     inviteBody: (url: string, hours: number) =>
       `Open this link to join. It works once and expires in ${hours} hours:\n\n${url}\n`,
-    resetSubject: 'Reset your Kitchen table password',
+    resetSubject: (app: string) => `Reset your ${app} password`,
     resetBody: (name: string, url: string) =>
       `Hello ${name},\n\nAn administrator created a link to reset your password. It works once:\n\n${url}\n`,
   },
   it: {
-    inviteSubject: (inviter: string) => `${inviter} ti ha invitato su Kitchen table`,
-    inviteGroupSubject: (inviter: string, group: string) =>
-      `${inviter} ti ha invitato nel gruppo "${group}" su Kitchen table`,
+    inviteSubject: (inviter: string, app: string) => `${inviter} ti ha invitato su ${app}`,
+    inviteGroupSubject: (inviter: string, group: string, app: string) =>
+      `${inviter} ti ha invitato nel gruppo "${group}" su ${app}`,
     inviteBody: (url: string, hours: number) =>
       `Apri questo link per partecipare. Funziona una sola volta e scade tra ${hours} ore:\n\n${url}\n`,
-    resetSubject: 'Reimposta la password di Kitchen table',
+    resetSubject: (app: string) => `Reimposta la password di ${app}`,
     resetBody: (name: string, url: string) =>
       `Ciao ${name},\n\nun amministratore ha creato un link per reimpostare la tua password. Funziona una sola volta:\n\n${url}\n`,
   },
@@ -63,14 +63,15 @@ export async function sendInviteMail(
     .select({ name: user.name })
     .from(user)
     .where(eq(user.id, input.invitedBy));
-  const who = inviter?.name ?? 'Kitchen table';
-  let subject = text.inviteSubject(who);
+  const app = deps.config.appName;
+  const who = inviter?.name ?? app;
+  let subject = text.inviteSubject(who, app);
   if (input.groupId) {
     const [group] = await deps.db
       .select({ name: groups.name })
       .from(groups)
       .where(eq(groups.id, input.groupId));
-    if (group) subject = text.inviteGroupSubject(who, group.name);
+    if (group) subject = text.inviteGroupSubject(who, group.name, app);
   }
   const hours = Math.max(
     1,
@@ -88,7 +89,7 @@ export async function sendResetMail(
   const text = TEXT[language as Language] ?? TEXT.en;
   return deliver(deps, {
     to: input.to,
-    subject: text.resetSubject,
+    subject: text.resetSubject(deps.config.appName),
     text: text.resetBody(input.name, input.url),
   });
 }

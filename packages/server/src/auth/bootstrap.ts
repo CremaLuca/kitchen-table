@@ -20,7 +20,7 @@ export function buildAuth(db: Db, config: AppConfig): Auth {
     onUserCreated: async (u) => {
       await createUserSettings(db, u.id);
       const { language } = await getDefaultSettings(db);
-      await seedOwner(db, { ownerType: 'user', ownerId: u.id }, language);
+      await seedOwner(db, { ownerType: 'user', ownerId: u.id }, language, config.defaultCurrencies);
     },
   });
 }

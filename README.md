@@ -131,6 +131,9 @@ App configuration is through environment variables. For Compose, set these in `.
 | `PUBLIC_URL`, `AUTH_BASE_URL` | Public origin for links and origin checks; auth URL defaults to `PUBLIC_URL`. |
 | `BETTER_AUTH_SECRET` | Required auth secret, at least 32 characters. |
 | `DEFAULT_LANGUAGE`, `ACCENT_COLOR` | Default language (`en` or `it`) and optional `#rrggbb` theme color. |
+| `APP_NAME` | Name shown in the browser, the installed app and emails (`Kitchen table` by default). |
+| `DEFAULT_CURRENCIES` | Comma-separated ISO 4217 codes seeded for users and groups created from now on; the first is preselected for new accounts (`EUR,USD` by default). Existing ones are not changed. |
+| `DEFAULT_TIMEZONE` | Initial instance timezone, such as `Europe/Rome` (`UTC` by default). Applied at first start only; afterwards change it in the admin settings. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Optional email delivery settings. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional push settings; both keys must be set together. |
 | `GROUP_INVITE_SIGNUP`, `LOG_LEVEL` | Allow signup through group invites (`true` by default); logging level (`info` by default). |
