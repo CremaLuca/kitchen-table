@@ -22,12 +22,12 @@ import { createApiKey } from '../src/services/apikeys';
 let pgliteTemplate: Blob | undefined;
 
 /** A fresh, migrated database: real Postgres if available, else PGlite restored from the global template. */
-export async function createTestHandle(): Promise<DbHandle> {
+export async function createTestHandle({ migrated = true } = {}): Promise<DbHandle> {
   const admin = inject('pgAdminUrl');
   if (!admin) {
-    const file = inject('pgliteTemplate');
-    pgliteTemplate ??= file ? new Blob([readFileSync(file)]) : undefined;
-    const client = new PGlite(pgliteTemplate ? { loadDataDir: pgliteTemplate } : {});
+    const file = migrated ? inject('pgliteTemplate') : '';
+    if (file) pgliteTemplate ??= new Blob([readFileSync(file)]);
+    const client = new PGlite(file ? { loadDataDir: pgliteTemplate! } : {});
     const db = drizzlePglite(client, { schema });
     return {
       db: db as unknown as Db,

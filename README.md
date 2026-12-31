@@ -31,6 +31,18 @@ Keep `.env` private and backed up securely; it is ignored by Git and excluded fr
 
 The app speaks plain HTTP. For deployment beyond localhost, put a reverse proxy with TLS in front of it and forward requests to the configured host port. PWA install, offline mode and push notifications need HTTPS (localhost excepted). Run a single app instance: the reminder job runs inside the app process hourly.
 
+## Upgrading
+
+Read [CHANGELOG.md](CHANGELOG.md) first, then, from your checkout:
+
+1. Back up the database (see [Backup and restore](#backup-and-restore)) and note the current commit with `git rev-parse HEAD`.
+2. If you edited tracked files, such as the database password in [docker-compose.yml](docker-compose.yml), set the changes aside with `git stash`.
+3. Run `git pull`.
+4. If you stashed changes, run `git stash pop` and resolve any conflict. Check that your password and port mapping are still there.
+5. Run `make run` (or `docker compose up --build`). Database migrations are applied at startup.
+
+New settings are optional and keep the previous behaviour when unset. Migrations only go forward: to roll back, check out the commit you noted and restore the backup taken before the upgrade.
+
 ## Email, push notifications and offline
 
 - **Email** (optional): set `SMTP_HOST` (plus `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`). Invite links that carry an email address and password reset links are then also emailed. Links are always returned to the sender too, and a failing mail server never blocks the request. Users created without an email have a placeholder address and receive nothing.
