@@ -1,5 +1,6 @@
 'use client';
 
+import { budgetPeriod } from '@kitchen-table/domain';
 import { ChevronDown, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
@@ -42,11 +43,16 @@ function Loaded({ owner, switcher }: { owner: Owner; switcher: ReactNode }) {
   const [picked, setPicked] = useState<string | null>(null);
   const today = timeZone ? todayIn(timeZone) : '';
   const period = picked ?? (yearly ? today.slice(0, 4) : monthOf(today));
-  const status = useBudgetStatus(
-    !today ? '' : yearly ? `${period.slice(0, 4)}-01-01` : `${period.slice(0, 7)}-01`,
-    !!timeZone && !!budget.data,
-    owner,
-  );
+  // The API ignores spending after this date: today for the running period, else the whole period.
+  const span = yearly ? 4 : 7;
+  const asOf =
+    !today || period.slice(0, span) === today.slice(0, span)
+      ? today
+      : budgetPeriod(
+          yearly ? 'yearly' : 'monthly',
+          yearly ? `${period.slice(0, 4)}-01-01` : `${period.slice(0, 7)}-01`,
+        ).end;
+  const status = useBudgetStatus(asOf, !!timeZone && !!budget.data, owner);
   const categories = useCategories().data ?? [];
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -90,9 +96,7 @@ function Loaded({ owner, switcher }: { owner: Owner; switcher: ReactNode }) {
       </div>
 
       {budget.data === null && <p className="text-sm text-muted-foreground">{t('none')}</p>}
-      {budget.data && today && (
-        <PeriodPicker yearly={yearly} value={period} onChange={setPicked} />
-      )}
+      {budget.data && today && <PeriodPicker yearly={yearly} value={period} onChange={setPicked} />}
       {(budget.error ?? status.error) && (
         <QueryError
           error={budget.error ?? status.error}

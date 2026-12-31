@@ -40,7 +40,7 @@ const render = (rows: ReturnType<typeof row>[]) =>
   renderApp(<BudgetView />, (client) => {
     const owner = { ownerType: owners[0]!.ownerType, ownerId: owners[0]!.ownerId };
     client.setQueryData(keys.budget(owner), { periodicity: 'monthly', items: [], ...owner });
-    client.setQueryData(keys.budgetStatus('2026-10-01', owner), {
+    client.setQueryData(keys.budgetStatus('2026-10-25', owner), {
       periodicity: 'monthly',
       periodStart: '2026-10-01',
       periodEnd: '2026-10-31',
@@ -55,11 +55,11 @@ describe('budget period', () => {
       const owner = { ownerType: owners[0]!.ownerType, ownerId: owners[0]!.ownerId };
       client.setQueryData(keys.budget(owner), { periodicity: 'monthly', items: [], ...owner });
       client.setQueryData(
-        keys.budgetStatus('2026-10-01', owner),
+        keys.budgetStatus('2026-10-25', owner),
         status('monthly', '2026-10-01', '2026-10-31'),
       );
       client.setQueryData(
-        keys.budgetStatus('2026-09-01', owner),
+        keys.budgetStatus('2026-09-30', owner),
         status('monthly', '2026-09-01', '2026-09-30', [row(null, 100)]),
       );
     });
@@ -75,11 +75,11 @@ describe('budget period', () => {
       const owner = { ownerType: owners[0]!.ownerType, ownerId: owners[0]!.ownerId };
       client.setQueryData(keys.budget(owner), { periodicity: 'yearly', items: [], ...owner });
       client.setQueryData(
-        keys.budgetStatus('2026-01-01', owner),
+        keys.budgetStatus('2026-10-25', owner),
         status('yearly', '2026-01-01', '2026-12-31'),
       );
       client.setQueryData(
-        keys.budgetStatus('2025-01-01', owner),
+        keys.budgetStatus('2025-12-31', owner),
         status('yearly', '2025-01-01', '2025-12-31', [row(null, 100)]),
       );
     });
