@@ -64,6 +64,13 @@
       "when": 1797853251941,
       "tag": "0008_flippant_steel_serpent",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798724734904,
+      "tag": "0009_huge_kabuki",
+      "breakpoints": true
     }
   ]
 }

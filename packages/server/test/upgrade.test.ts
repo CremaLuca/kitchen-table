@@ -30,6 +30,8 @@ describe('upgrading an existing instance', () => {
       for (const statement of [
         sql`insert into "user" (id, name, email, username, is_admin)
             values ('u1', 'Ada', 'ada@example.com', 'admin', true)`,
+        sql`insert into "session" (id, user_id, token, expires_at, updated_at)
+            values ('old-session', 'u1', 'old-token', '2099-01-01', now())`,
         sql`insert into default_settings (id, language, timezone) values (1, 'it', 'Europe/Rome')`,
         sql`insert into user_settings (user_id, language, timezone, first_weekday, earning_color,
               expense_color, default_view)
@@ -70,6 +72,11 @@ describe('upgrading an existing instance', () => {
       expect(currencies.body.map((c: { code: string }) => c.code)).toEqual(['EUR']);
       const settings = await client.get('/api/v1/admin/default-settings');
       expect(settings.body).toMatchObject({ language: 'it', timezone: 'Europe/Rome' });
+      const { session } = await import('../src/db/auth-schema');
+      const sessions = await rt.deps.db.select().from(session);
+      expect(sessions).toMatchObject([
+        { id: 'old-session', token: 'old-token', loginProvider: null },
+      ]);
     } finally {
       rmSync(oldMigrations, { recursive: true, force: true });
       await handle.close();

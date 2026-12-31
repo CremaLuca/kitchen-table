@@ -1,8 +1,8 @@
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull } from 'drizzle-orm';
 import { createHash, randomBytes } from 'node:crypto';
 import { assertAdmin, type Actor } from '../authz';
 import type { AppDeps } from '../context';
-import { apikey, session, user } from '../db/auth-schema';
+import { account, apikey, session, user } from '../db/auth-schema';
 import { groups, invites, passwordResets, userSettings, type GroupRole } from '../db/schema';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors';
 import type { Language } from '../config';
@@ -351,6 +351,19 @@ export async function createPasswordReset(
     .from(user)
     .where(eq(user.id, userId));
   if (!target) throw new NotFoundError();
+  const [credential] = await deps.db
+    .select({ id: account.id })
+    .from(account)
+    .where(
+      and(
+        eq(account.userId, userId),
+        eq(account.providerId, 'credential'),
+        isNotNull(account.password),
+      ),
+    );
+  if (!credential) {
+    throw new ValidationError('no_password', 'This user signs in through an identity provider');
+  }
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(deps.now().getTime() + expiresInHours * 3_600_000);
   await deps.db.transaction(async (tx) => {

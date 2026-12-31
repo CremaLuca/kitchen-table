@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildOpenApiDocument } from '../src';
 import { can, visibleOwners, type Actor } from '../src/authz';
+import { account } from '../src/db/auth-schema';
 import { notifications, pushSubscriptions } from '../src/db/schema';
 import { startTestApp, type Client, type Reply, type TestApp } from './harness';
 
@@ -22,6 +23,7 @@ const PUBLIC = new Set([
   'GET /api/v1/invites/{token}',
   'POST /api/v1/invites/{token}/accept',
   'POST /api/v1/auth/login',
+  'GET /api/v1/auth/providers',
   'GET /api/v1/password-resets/{token}',
   'POST /api/v1/password-resets/{token}',
 ]);
@@ -124,9 +126,19 @@ const crossUser: Record<string, () => Promise<void>> = {
     expect((await alice.get('/api/v1/settings')).body.timezone).toBe('Asia/Tokyo');
   },
   'GET /api/v1/api-keys': async () => noLeak(await bob.get('/api/v1/api-keys')),
+  'GET /api/v1/auth/methods': async () => {
+    const oidcOnly = await t.newUser('oidc_only');
+    await t.rt.deps.db.delete(account).where(eq(account.userId, oidcOnly.userId!));
+    const result = await oidcOnly.get(`/api/v1/auth/methods?userId=${bob.userId}`);
+    expect(result.body).toEqual({ hasPassword: false });
+  },
   // An API key is not a cookie session, and nothing changes for alice.
   'POST /api/v1/auth/logout': async () => {
     expect((await bob.post('/api/v1/auth/logout')).status).toBe(401);
+    expect((await alice.get('/api/v1/me')).status).toBe(200);
+  },
+  'POST /api/v1/auth/provider-logout': async () => {
+    expect((await bob.post('/api/v1/auth/provider-logout')).status).toBe(401);
     expect((await alice.get('/api/v1/me')).status).toBe(200);
   },
   'POST /api/v1/auth/password': async () => {

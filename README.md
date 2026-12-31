@@ -31,6 +31,32 @@ Keep `.env` private and backed up securely; it is ignored by Git and excluded fr
 
 The app speaks plain HTTP. For deployment beyond localhost, put a reverse proxy with TLS in front of it and forward requests to the configured host port. PWA install, offline mode and push notifications need HTTPS (localhost excepted). Run a single app instance: the reminder job runs inside the app process hourly.
 
+## OIDC sign-in
+
+Optionally configure one OpenID Connect provider alongside username/password sign-in. Providers that implement standard OIDC discovery, authorization code with PKCE, signed ID tokens and the `openid`, `email`, and `profile` scopes can be used; OAuth2-only providers are not supported. Keycloak, Authentik, Authelia and other self-hosted OIDC servers may be configured this way; provider-specific interoperability depends on their settings.
+
+For example, in Keycloak create a confidential OpenID Connect client with standard authorization code flow and PKCE enabled. Configure:
+
+- Valid redirect URI: `https://table.example.com/api/auth/callback/keycloak` (replace the origin with `AUTH_BASE_URL`, or `PUBLIC_URL` when `AUTH_BASE_URL` is unset, and `keycloak` with `OIDC_ID`).
+- Valid post-logout redirect URI: `https://table.example.com/login` (replace the origin with `PUBLIC_URL`).
+- The ID token must include a stable subject, an email address, and `email_verified` when the provider has verified it. The issuer must match the discovery document and ID token exactly.
+
+Set all five variables in `.env`, using the actual realm issuer and client secret:
+
+```dotenv
+OIDC_ID=keycloak
+OIDC_NAME=Keycloak
+OIDC_ISSUER=https://sso.example.com/realms/home
+OIDC_CLIENT_ID=kitchen-table
+OIDC_CLIENT_SECRET=replace-with-client-secret
+```
+
+Restart the app. Keep the secret private and use HTTPS for the app and identity provider in production. The server must be able to reach the issuer's discovery, token and JWKS endpoints. `OIDC_ID` is a stable lowercase identifier containing letters, digits, `_` or `-`; `OIDC_NAME` is shown on the login button. All five variables must be present, or all unset to disable OIDC. Do not change the provider ID or issuer casually: identity associations use the provider ID, issuer and subject, and changing the identity source can prevent existing users from signing in.
+
+**Trust and access:** anyone who can authenticate with the configured provider and has an email address can create a non-admin account, including when group-invite signup is disabled. A provider-verified email automatically links to an existing account with the same email, even if the local email was never verified, including an administrator's account. Configure only a provider you trust to verify and control email addresses; a false verification claim can grant access to existing financial data. Unverified provider emails may create accounts when unique, but cannot automatically link to existing accounts. Provider-only accounts do not have a local password. Existing local credentials continue to work.
+
+Logging out clears the local session and offline data and, for an OIDC session, redirects to the provider's end-session endpoint when available. That can also sign the user out of other applications using the provider. If the endpoint is unavailable, or the session predates this feature, logout is local only. Disabling the provider does not delete accounts or invalidate existing local sessions.
+
 ## Upgrading
 
 Read [CHANGELOG.md](CHANGELOG.md) first, then, from your checkout:
@@ -142,6 +168,7 @@ App configuration is through environment variables. For Compose, set these in `.
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL` | Initial administrator; username and password are required, name and email optional. |
 | `PUBLIC_URL`, `AUTH_BASE_URL` | Public origin for links and origin checks; auth URL defaults to `PUBLIC_URL`. |
 | `BETTER_AUTH_SECRET` | Required auth secret, at least 32 characters. |
+| `OIDC_ID`, `OIDC_NAME`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Optional single OIDC provider; set all five together. See [OIDC sign-in](#oidc-sign-in). |
 | `DEFAULT_LANGUAGE`, `ACCENT_COLOR` | Default language (`en` or `it`) and optional `#rrggbb` theme color. |
 | `APP_NAME` | Name shown in the browser, the installed app and emails (`Kitchen table` by default). |
 | `DEFAULT_CURRENCIES` | Comma-separated ISO 4217 codes seeded for users and groups created from now on; the first is preselected for new accounts (`EUR,USD` by default). Existing ones are not changed. |

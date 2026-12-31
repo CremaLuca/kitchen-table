@@ -401,7 +401,9 @@
     "password": "Password",
     "submit": "Accedi",
     "invalid": "Nome utente o password errati",
-    "throttled": "Troppi tentativi. Attendi qualche secondo e riprova."
+    "throttled": "Troppi tentativi. Attendi qualche secondo e riprova.",
+    "provider": "Accedi con {name}",
+    "providerError": "Accesso con il provider di identità non riuscito. Riprova."
   },
   "autocomplete": {
     "suggestions": "Suggerimenti"
@@ -453,6 +455,7 @@
       "not_found": "Non trovato.",
       "too_many_requests": "Troppi tentativi. Riprova tra poco.",
       "invalid_password": "La password attuale è errata.",
+      "no_password": "Questo utente accede tramite un provider di identità e non ha una password locale.",
       "unknown_currency": "Valuta sconosciuta.",
       "invalid_budget": "Il budget non è valido.",
       "budget_children_exceed_parent": "Le sottocategorie di {category} sommano {sum}, più del suo limite di {limit}.",

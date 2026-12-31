@@ -401,7 +401,9 @@
     "password": "Password",
     "submit": "Log in",
     "invalid": "Wrong username or password",
-    "throttled": "Too many attempts. Wait a few seconds and try again."
+    "throttled": "Too many attempts. Wait a few seconds and try again.",
+    "provider": "Sign in with {name}",
+    "providerError": "Identity provider sign-in failed. Please try again."
   },
   "autocomplete": {
     "suggestions": "Suggestions"
@@ -453,6 +455,7 @@
       "not_found": "Not found.",
       "too_many_requests": "Too many attempts. Try again shortly.",
       "invalid_password": "The current password is incorrect.",
+      "no_password": "This user signs in through an identity provider and has no local password.",
       "unknown_currency": "Unknown currency.",
       "invalid_budget": "The budget is not valid.",
       "budget_children_exceed_parent": "Sub-categories of {category} add up to {sum}, more than its limit of {limit}.",

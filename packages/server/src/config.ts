@@ -26,6 +26,25 @@ const currencyList = z
     ),
   );
 
+const oidcId = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9_-]{0,49}$/)
+  .refine((id) => id !== 'credential');
+const oidcIssuer = z.url().refine((value) => {
+  try {
+    const url = new URL(value);
+    return (
+      ['http:', 'https:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
+}, 'must be an HTTP(S) issuer URL without credentials, query, or fragment');
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   ADMIN_USERNAME: z.string().min(3).max(30),
@@ -39,6 +58,11 @@ const envSchema = z.object({
   PUBLIC_URL: z.url(),
   AUTH_BASE_URL: optional(z.url()),
   BETTER_AUTH_SECRET: z.string().min(32),
+  OIDC_ID: optional(oidcId),
+  OIDC_NAME: optional(z.string().trim().min(1).max(100)),
+  OIDC_ISSUER: optional(oidcIssuer),
+  OIDC_CLIENT_ID: optional(z.string().min(1)),
+  OIDC_CLIENT_SECRET: optional(z.string().min(1)),
   SMTP_HOST: optional(z.string()),
   SMTP_PORT: optional(z.coerce.number().int().positive()),
   SMTP_USER: optional(z.string()),
@@ -66,6 +90,13 @@ export interface AppConfig {
   publicUrl: string;
   authBaseUrl: string;
   authSecret: string;
+  oidcProvider: {
+    id: string;
+    name: string;
+    issuer: string;
+    clientId: string;
+    clientSecret: string;
+  } | null;
   smtp: { host: string; port: number; user?: string; password?: string; from: string } | null;
   /** Web push (VAPID) settings; null disables push, in-app notifications still work. */
   push: { publicKey: string; privateKey: string; subject: string } | null;
@@ -83,6 +114,18 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new ConfigError(`Invalid environment: ${problems}`);
   }
   const e = parsed.data;
+  const oidcValues = [
+    e.OIDC_ID,
+    e.OIDC_NAME,
+    e.OIDC_ISSUER,
+    e.OIDC_CLIENT_ID,
+    e.OIDC_CLIENT_SECRET,
+  ];
+  if (oidcValues.some(Boolean) && oidcValues.some((value) => !value)) {
+    throw new ConfigError(
+      'Invalid environment: OIDC_ID, OIDC_NAME, OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET must all be set together',
+    );
+  }
   if (Boolean(e.VAPID_PUBLIC_KEY) !== Boolean(e.VAPID_PRIVATE_KEY)) {
     throw new ConfigError(
       'Invalid environment: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be set together',
@@ -104,6 +147,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     publicUrl,
     authBaseUrl: (e.AUTH_BASE_URL ?? publicUrl).replace(/\/+$/, ''),
     authSecret: e.BETTER_AUTH_SECRET,
+    oidcProvider:
+      e.OIDC_ID && e.OIDC_NAME && e.OIDC_ISSUER && e.OIDC_CLIENT_ID && e.OIDC_CLIENT_SECRET
+        ? {
+            id: e.OIDC_ID,
+            name: e.OIDC_NAME,
+            issuer: e.OIDC_ISSUER,
+            clientId: e.OIDC_CLIENT_ID,
+            clientSecret: e.OIDC_CLIENT_SECRET,
+          }
+        : null,
     smtp: e.SMTP_HOST
       ? {
           host: e.SMTP_HOST,

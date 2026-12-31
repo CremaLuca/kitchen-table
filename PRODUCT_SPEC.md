@@ -45,7 +45,8 @@ Out of scope for v1 (decided):
 - A user who administers a group cannot be deleted until the group is deleted; transfers between a deleted user's accounts and group accounts are deleted with the personal account
 - Password reset links are one-time, expire after 24 hours by default, replace earlier unused links and end all sessions of the user
 - Search keywords are written `_name:`, `_note:`, etc.; there is no legacy form without the underscore
-- Admin can create a one-time password-reset link and delete users (personal data deleted, memberships removed, group transactions kept)
+- Admin can create a one-time password-reset link for users with local credentials and delete users (personal data deleted, memberships removed, group transactions kept)
+- An optional operator-configured OIDC provider may provision users without an invite. It automatically links a provider-verified email to an existing account, including an administrator, even when the local email was unverified; unverified provider emails cannot link. OIDC-only accounts have no local password. Logout also ends the current provider session when supported.
 - Transfers are single-currency; the fee is in that currency
 - Deleting an account deletes its transactions permanently; backups are the user's job. The delete confirmation says so only when the account has transactions
 - Expense and earning amounts may be zero; transfers, conversions and their destination amounts must be positive, balance adjustments non-zero

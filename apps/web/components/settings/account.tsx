@@ -1,13 +1,13 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatCsvRow, parseCsv } from '@kitchen-table/domain';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api, unwrap } from '../../lib/api';
 import { useErrorText } from '../../lib/hooks';
-import { clearOfflineData } from '../../lib/offline';
+import { logout as performLogout } from '../../lib/logout';
 import { useOwnerFilter } from '../../lib/owner-filter-context';
 import { useInvalidateData } from '../../lib/queries';
 import type { ImportReport, OwnerRef } from '../../lib/types';
@@ -22,6 +22,10 @@ export function PasswordSection() {
   const errorText = useErrorText();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
+  const methods = useQuery({
+    queryKey: ['auth-methods'],
+    queryFn: () => unwrap(api.GET('/api/v1/auth/methods')),
+  });
 
   const change = useMutation({
     mutationFn: () =>
@@ -40,6 +44,10 @@ export function PasswordSection() {
     e.preventDefault();
     change.mutate();
   };
+
+  if (!methods.data?.hasPassword) {
+    return methods.isError ? <ErrorText message={errorText(methods.error)} /> : null;
+  }
 
   return (
     <Section title={t('password')}>
@@ -79,15 +87,16 @@ export function PasswordSection() {
 
 export function SessionSection() {
   const t = useTranslations('settings');
+  const errorText = useErrorText();
   const router = useRouter();
   const client = useQueryClient();
 
   const logout = useMutation({
-    mutationFn: () => unwrap(api.POST('/api/v1/auth/logout')),
-    onSuccess: async () => {
-      await clearOfflineData();
+    mutationFn: performLogout,
+    onSuccess: (url) => {
       client.clear();
-      router.push('/login');
+      if (url) window.location.assign(url);
+      else router.push('/login');
     },
   });
 
@@ -96,6 +105,7 @@ export function SessionSection() {
       <Button variant="outline" onClick={() => logout.mutate()} className="self-start">
         {t('logout')}
       </Button>
+      <ErrorText message={errorText(logout.error)} />
     </Section>
   );
 }

@@ -7,9 +7,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DropdownMenu } from 'radix-ui';
 import { Suspense } from 'react';
-import { api, unwrap } from '../lib/api';
-import { clearOfflineData } from '../lib/offline';
+import { logout } from '../lib/logout';
 import { useMe } from '../lib/queries';
+import { notify } from '../lib/toast';
 import { OwnerFilterSelect } from './owner-filter-select';
 import { SearchBar } from './search-bar';
 
@@ -22,11 +22,15 @@ export function TopBar() {
   const client = useQueryClient();
   const { data: me } = useMe();
 
-  const logout = async () => {
-    await unwrap(api.POST('/api/v1/auth/logout'));
-    await clearOfflineData();
-    client.clear();
-    router.push('/login');
+  const signOut = async () => {
+    try {
+      const url = await logout();
+      client.clear();
+      if (url) window.location.assign(url);
+      else router.push('/login');
+    } catch {
+      notify('errors.generic');
+    }
   };
 
   return (
@@ -69,7 +73,7 @@ export function TopBar() {
               </DropdownMenu.Item>
             )}
             <DropdownMenu.Separator className="my-1 h-px bg-border" />
-            <DropdownMenu.Item className={item} onSelect={() => void logout()}>
+            <DropdownMenu.Item className={item} onSelect={() => void signOut()}>
               <LogOut className="size-4" />
               {t('logout')}
             </DropdownMenu.Item>

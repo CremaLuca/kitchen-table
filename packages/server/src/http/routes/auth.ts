@@ -1,4 +1,7 @@
+import { and, eq, isNotNull } from 'drizzle-orm';
+import { oidcAccountBelongsToIssuer } from '../../auth/auth';
 import type { AppDeps } from '../../context';
+import { account } from '../../db/auth-schema';
 import { TooManyRequestsError, UnauthorizedError, ValidationError } from '../../errors';
 import { getUser } from '../../services/users';
 import {
@@ -24,6 +27,49 @@ const PasswordChangeSchema = z.object({
 
 /** Cookie-session auth for the web UI; API clients use bearer keys instead. */
 export function registerAuthRoutes(app: App, deps: AppDeps): void {
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/auth/providers',
+      tags: ['Auth'],
+      summary: 'Available identity providers',
+      responses: {
+        200: json(z.array(z.object({ id: z.string(), name: z.string() })), 'OIDC providers'),
+      },
+    }),
+    (c) => {
+      const provider = deps.config.oidcProvider;
+      return c.json(provider ? [{ id: provider.id, name: provider.name }] : [], 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'get',
+      path: '/api/v1/auth/methods',
+      tags: ['Auth'],
+      security,
+      summary: 'Available sign-in methods for the current user',
+      responses: {
+        200: json(z.object({ hasPassword: z.boolean() }), 'Sign-in methods'),
+        ...authErrors,
+      },
+    }),
+    async (c) => {
+      const [credential] = await deps.db
+        .select({ id: account.id })
+        .from(account)
+        .where(
+          and(
+            eq(account.userId, c.get('actor').userId),
+            eq(account.providerId, 'credential'),
+            isNotNull(account.password),
+          ),
+        );
+      return c.json({ hasPassword: Boolean(credential) }, 200);
+    },
+  );
+
   app.openapi(
     route({
       method: 'post',
@@ -66,6 +112,64 @@ export function registerAuthRoutes(app: App, deps: AppDeps): void {
       for (const cookie of res.headers.getSetCookie())
         c.header('set-cookie', cookie, { append: true });
       return c.json(serializeUser(await getUser(deps, user.id)), 200);
+    },
+  );
+
+  app.openapi(
+    route({
+      method: 'post',
+      path: '/api/v1/auth/provider-logout',
+      tags: ['Auth'],
+      security,
+      summary: 'End the session and return an optional identity-provider logout URL',
+      responses: {
+        200: json(z.object({ url: z.string().nullable() }), 'Local session ended'),
+        ...authErrors,
+      },
+    }),
+    async (c) => {
+      const current = await deps.auth.api.getSession({ headers: c.req.raw.headers });
+      if (!current) throw new UnauthorizedError('A cookie session is required');
+      let url: string | null = null;
+      const configured = deps.config.oidcProvider;
+      if (
+        configured &&
+        current.session.loginProvider === JSON.stringify([configured.id, configured.issuer])
+      ) {
+        const linkedAccounts = await deps.db
+          .select({ idToken: account.idToken, accountId: account.accountId })
+          .from(account)
+          .where(and(eq(account.userId, current.user.id), eq(account.providerId, configured.id)));
+        const linked = linkedAccounts.find((item) =>
+          oidcAccountBelongsToIssuer(item.accountId, configured.issuer),
+        );
+        const authContext = await deps.auth.$context;
+        const provider = authContext.socialProviders.find((p) => p.id === configured.id);
+        if (linked && provider?.createEndSessionURL) {
+          try {
+            const endSession = await provider.createEndSessionURL({
+              idToken: linked.idToken ?? undefined,
+              postLogoutRedirectURI: `${deps.config.publicUrl}/login`,
+            });
+            if (endSession && ['http:', 'https:'].includes(endSession.protocol)) {
+              url = endSession.toString();
+            } else if (endSession) {
+              deps.logger.warn(
+                'OIDC provider returned an invalid logout URL; ending local session',
+              );
+            }
+          } catch (err) {
+            deps.logger.warn({ err }, 'OIDC provider logout unavailable; ending local session');
+          }
+        }
+      }
+      const { headers } = await deps.auth.api.signOut({
+        headers: c.req.raw.headers,
+        body: { disableRedirect: true },
+        returnHeaders: true,
+      });
+      for (const cookie of headers.getSetCookie()) c.header('set-cookie', cookie, { append: true });
+      return c.json({ url }, 200);
     },
   );
 

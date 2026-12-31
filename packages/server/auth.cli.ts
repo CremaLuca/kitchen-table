@@ -8,5 +8,6 @@ export const auth = createAuth({
     authSecret: 'x'.repeat(32),
     authBaseUrl: 'http://localhost:3000',
     publicUrl: 'http://localhost:3000',
+    oidcProvider: null,
   },
 });

@@ -111,7 +111,7 @@ function UsersSection() {
         {(users.data ?? []).map((u) => (
           <li key={u.id} className="flex items-center justify-between gap-2 py-1">
             <span className="flex-1">
-              {u.name} <span className="text-muted-foreground">@{u.username}</span>
+              {u.name} {u.username && <span className="text-muted-foreground">@{u.username}</span>}
             </span>
             {u.isAdmin && <span className="text-xs text-muted-foreground">{t('adminBadge')}</span>}
             {confirming === u.id ? (

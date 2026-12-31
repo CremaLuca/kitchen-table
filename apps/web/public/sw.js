@@ -1,5 +1,5 @@
 /* Kitchen table service worker: offline read cache, push notifications. Plain JS, no build step. */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC = `kt-static-${VERSION}`;
 const PAGES = `kt-pages-${VERSION}`;
 const DATA = `kt-data-${VERSION}`;
@@ -18,7 +18,12 @@ const UNCACHED_API = [
   '/api/v1/health',
 ];
 // Calls after which the data of the previous user must not be served any more.
-const SESSION_CHANGES = ['/api/v1/auth/login', '/api/v1/auth/logout', '/api/v1/invites/'];
+const SESSION_CHANGES = [
+  '/api/v1/auth/login',
+  '/api/v1/auth/logout',
+  '/api/v1/auth/provider-logout',
+  '/api/v1/invites/',
+];
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -90,6 +95,16 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  if (url.pathname.startsWith('/api/auth/callback/')) {
+    event.respondWith(
+      (async () => {
+        await caches.delete(DATA);
+        return fetch(request);
+      })(),
+    );
+    return;
+  }
 
   if (request.method !== 'GET') {
     // Writes always go to the network; the app queues them itself when that fails.

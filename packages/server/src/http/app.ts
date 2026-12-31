@@ -24,6 +24,7 @@ const PUBLIC_PATHS = [
   /^\/api\/v1\/invites\//,
   /^\/api\/v1\/password-resets\//,
   /^\/api\/v1\/auth\/login$/,
+  /^\/api\/v1\/auth\/providers$/,
 ];
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -94,12 +95,51 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
     );
   });
 
-  // Better Auth owns /api/auth/*; account creation goes through invites or the admin only.
+  // Better Auth owns /api/auth/*; direct password signup is not public.
   app.all('/api/auth/*', async (c) => {
     if (c.req.path.startsWith('/api/auth/sign-up')) {
       return c.json({ code: 'not_found', message: 'Route not found' }, 404);
     }
-    return deps.auth.handler(c.req.raw);
+    const config = deps.config.oidcProvider;
+    const callback = config && c.req.path === `/api/auth/callback/${config.id}`;
+    const signIn = config && c.req.path === '/api/auth/sign-in/social';
+    if (signIn && c.req.method === 'POST') {
+      let body: unknown;
+      try {
+        body = await c.req.raw.clone().json();
+      } catch {
+        return c.json({ code: 'validation_error', message: 'Invalid request' }, 400);
+      }
+      if (!body || typeof body !== 'object' || 'idToken' in body) {
+        return c.json(
+          { code: 'validation_error', message: 'Use the authorization code flow' },
+          400,
+        );
+      }
+    }
+    const issuerMatches = async () => {
+      const context = await deps.auth.$context;
+      return (
+        context.socialProviders.find((provider) => provider.id === config?.id)?.issuer ===
+        config?.issuer
+      );
+    };
+    if (callback && !(await issuerMatches())) {
+      deps.logger.error('OIDC discovery issuer does not match configured issuer');
+      return c.json(
+        { code: 'invalid_oidc_issuer', message: 'Identity provider is unavailable' },
+        503,
+      );
+    }
+    const response = await deps.auth.handler(c.req.raw);
+    if (signIn && response.ok && !(await issuerMatches())) {
+      deps.logger.error('OIDC discovery issuer does not match configured issuer');
+      return c.json(
+        { code: 'invalid_oidc_issuer', message: 'Identity provider is unavailable' },
+        503,
+      );
+    }
+    return response;
   });
 
   app.use('/api/v1/*', authenticate(deps));
