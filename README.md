@@ -15,23 +15,27 @@ Status: backend (domain, server, REST API, generated client) and the web UI (cal
 
 Lint rules enforce the imports between these layers.
 
-## Run with Docker
+## Deploy with Docker
 
-```sh
-docker compose up --build
-```
+Requirements: Docker Engine with the Compose plugin, Git, and `openssl` to generate secrets. The Compose deployment builds the app from this checkout and runs it alongside PostgreSQL 17; it does not depend on a published image.
 
-Edit the env vars in [docker-compose.yml](docker-compose.yml) first (admin password, `BETTER_AUTH_SECRET`, `PUBLIC_URL`). Migrations and the admin user are created at startup.
+1. Clone the repository and enter its directory.
+2. Copy the example configuration: `cp .env.example .env`.
+3. Edit `.env`: set `ADMIN_PASSWORD` and `BETTER_AUTH_SECRET`. Generate an auth secret with `openssl rand -hex 32`. The admin password must be at least 8 characters and the auth secret at least 32 characters. Choose a strong, unique admin password.
+4. Set `PUBLIC_URL` to the exact public origin, including scheme and port if needed. The example uses `http://localhost:3928`. The Compose file exposes port 3928 on all host interfaces; adjust its port mapping if needed.
+5. Run `make run` (or `docker compose up --build`). Visit `PUBLIC_URL` and sign in with the configured admin username and password.
 
-The app speaks plain HTTP. PWA install, offline mode and push notifications need HTTPS (localhost excepted), so put a reverse proxy with TLS in front of it.
+**Before production:** the Compose example uses the fixed database password `postgres`. Replace it with a strong, unique password in both the database configuration and the app's `DATABASE_URL` in [docker-compose.yml](docker-compose.yml); use a URL-safe value such as the output of `openssl rand -hex 32`. Keep your deployment configuration private. PostgreSQL initializes its password only when the data volume is first created; changing it later also requires updating the existing database role.
+
+Keep `.env` private and backed up securely; it is ignored by Git and excluded from the Docker build context. Compose reads it for interpolation, and shell environment variables take precedence. Quote values as needed using Compose's `.env` syntax; in particular, a literal `#` in `ACCENT_COLOR` needs quotes. See [.env.example](.env.example) for optional settings. The initial admin account is not changed by editing `.env` after first startup; change it in the app as appropriate. Do not remove the `db-data` volume unless you intend to delete the database.
+
+The app speaks plain HTTP. For deployment beyond localhost, put a reverse proxy with TLS in front of it and forward requests to the configured host port. PWA install, offline mode and push notifications need HTTPS (localhost excepted). Run a single app instance: the reminder job runs inside the app process hourly.
 
 ## Email, push notifications and offline
 
 - **Email** (optional): set `SMTP_HOST` (plus `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`). Invite links that carry an email address and password reset links are then also emailed. Links are always returned to the sender too, and a failing mail server never blocks the request. Users created without an email have a placeholder address and receive nothing.
-- **Push** (optional): generate keys with `npx web-push generate-vapid-keys` and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (and `VAPID_SUBJECT`, default `PUBLIC_URL`). Users turn it on per device in Settings. Events: a transaction added to a shared or group account (not to its author), a group invite for an existing user, a group budget limit crossed (not to the author) and a reminder the day before a repeating transaction. Without keys the same events still fill the notification list in Settings. Push needs HTTPS. Subscriptions the push service reports as gone are dropped automatically.
+- **Push** (optional): after installing development dependencies, generate keys with `pnpm --filter @kitchen-table/server exec web-push generate-vapid-keys` and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (and `VAPID_SUBJECT`, default `PUBLIC_URL`). Users turn it on per device in Settings. Events: a transaction added to a shared or group account (not to its author), a group invite for an existing user, a group budget limit crossed (not to the author) and a reminder the day before a repeating transaction. Without keys the same events still fill the notification list in Settings. Push needs HTTPS. Subscriptions the push service reports as gone are dropped automatically.
 - **Offline**: a service worker caches the app shell and the data you read, so views stay readable without a connection. Creating or editing a transaction offline queues it in IndexedDB and replays it through `POST /api/v1/sync/transactions` when the connection returns. A queued edit to a group transaction that someone changed in the meantime wins only if it was made later (last write wins by `updatedAt`); on a personal transaction it is reported as a conflict and the stored version stays. Everything else (accounts, budgets, deleting) is read-only offline. Logging out clears the cached data and the queue.
-
-The reminder job runs inside the app process (hourly), so run a single app instance.
 
 ## Backup and restore
 
@@ -75,8 +79,34 @@ The OpenAPI document is committed as [openapi.json](openapi.json) and served at 
 
 ## Develop
 
+Requirements: Node.js 22 or newer with npm, plus Docker and Compose for the container workflow. Make uses `npx` to run pnpm 12.15.0 (the version pinned in [package.json](package.json)), downloading it if necessary; it does not require a global pnpm installation. To run the `pnpm` commands below directly, enable Corepack or otherwise install that version. Docker is optional for tests, but a PostgreSQL server is required to run the app outside Docker.
+
 ```sh
-pnpm install
+make deps             # install workspace dependencies from the lockfile
+make help             # list Make targets
+make build            # build the web application
+make check            # lint, typecheck, tests and drift checks
+make test             # unit and integration tests
+make e2e              # build and run Playwright flows
+make clean            # remove build/test output, not dependencies or database data
+```
+
+For a local development server, create a PostgreSQL database and export its connection URL and the required app settings in your shell. For example, with a local database named `kitchen_table`:
+
+```sh
+export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/kitchen_table'
+export ADMIN_USERNAME=admin
+export ADMIN_PASSWORD='a-local-dev-password'
+export BETTER_AUTH_SECRET='a-local-development-secret-at-least-32-characters'
+export PUBLIC_URL='http://localhost:3000'
+make dev
+```
+
+Replace the database credentials with your own, URL-encoding special characters as needed. The web server listens on port 3000 by default; migrations and admin bootstrap run on startup. These example credentials are for local development only. Alternatively, `make build` followed by `make start` runs the production build locally with the same environment. `make run` is the separate Docker Compose workflow described above. Override command names if needed, e.g. `make check PNPM=/path/to/pnpm` or `make run DOCKER_COMPOSE='docker compose'`.
+
+Other useful commands:
+
+```sh
 pnpm check            # lint, typecheck, tests (incl. web component tests), OpenAPI and DB schema drift checks
 pnpm e2e              # builds the web app, then Playwright flows against a PGlite socket server
 pnpm openapi:generate # after changing routes or schemas; commit openapi.json
@@ -86,10 +116,21 @@ pnpm db:migrate       # needs DATABASE_URL
 pnpm hooks:install    # optional pre-push hook that runs pnpm check
 ```
 
-Server tests start one Postgres container per run (Testcontainers, needs Docker) with one database per test file. Set `TEST_DATABASE_URL` to use an existing server instead (needs rights to create databases); that is how locks, constraints and concurrent materialization are exercised on real PostgreSQL. Without either, they fall back to in-process PGlite. `packages/server/scripts/pglite-server.ts` serves PGlite over the Postgres protocol for running the app without Docker.
+Server tests start one Postgres container per run (Testcontainers, needs Docker) with one database per test file. Set `TEST_DATABASE_URL` to use an existing server instead (needs rights to create databases); that is how locks, constraints and concurrent materialization are exercised on real PostgreSQL. Without either, they fall back to in-process PGlite. `packages/server/scripts/pglite-server.ts` serves an in-memory PGlite over the Postgres protocol for disposable local testing; its data is lost when it stops.
 
 `pnpm e2e` needs a Chromium: run `pnpm exec playwright install chromium`, or set `PW_CHANNEL=msedge` (or `chrome`) to use an installed browser. It runs the flows on desktop, then re-opens every main view on a phone viewport, in dark mode and in Italian with an axe accessibility check (`e2e/views.spec.ts`). It is not part of `pnpm check` or the pre-push hook.
 
 ## Configuration
 
-All through env vars: `DATABASE_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `DEFAULT_LANGUAGE` (`en`|`it`), `ACCENT_COLOR` (`#rrggbb`, optional), `PUBLIC_URL`, `AUTH_BASE_URL`, `BETTER_AUTH_SECRET`, `SMTP_*`, `VAPID_*`, `GROUP_INVITE_SIGNUP`, `LOG_LEVEL`. See [docker-compose.yml](docker-compose.yml).
+App configuration is through environment variables. For Compose, set these in `.env` using [.env.example](.env.example); the database URL and host port are set in [docker-compose.yml](docker-compose.yml). For a local process set `DATABASE_URL` directly.
+
+| Variables | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection URL; required outside Compose. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL` | Initial administrator; username and password are required, name and email optional. |
+| `PUBLIC_URL`, `AUTH_BASE_URL` | Public origin for links and origin checks; auth URL defaults to `PUBLIC_URL`. |
+| `BETTER_AUTH_SECRET` | Required auth secret, at least 32 characters. |
+| `DEFAULT_LANGUAGE`, `ACCENT_COLOR` | Default language (`en` or `it`) and optional `#rrggbb` theme color. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Optional email delivery settings. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional push settings; both keys must be set together. |
+| `GROUP_INVITE_SIGNUP`, `LOG_LEVEL` | Allow signup through group invites (`true` by default); logging level (`info` by default). |

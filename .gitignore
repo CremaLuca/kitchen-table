@@ -5,6 +5,7 @@ coverage
 *.tsbuildinfo
 .env
 .env.*
+!.env.example
 .pglite
 e2e/.auth
 test-results

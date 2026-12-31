@@ -1,4 +1,4 @@
-# Example deployment: one app container + PostgreSQL. All configuration is through env vars below.
+# Example deployment: one app container + PostgreSQL. Configure it using .env.
 # The app serves plain HTTP; put a reverse proxy with HTTPS in front for PWA install, offline mode
 # and push notifications (localhost is exempt).
 services:
@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: kitchen_table
-      POSTGRES_PASSWORD: change-me-db
+      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: kitchen_table
     volumes:
       - db-data:/var/lib/postgresql/data
@@ -26,34 +26,36 @@ services:
     ports:
       - '3928:3000'
     environment:
-      DATABASE_URL: postgres://kitchen_table:change-me-db@db:5432/kitchen_table
+      DATABASE_URL: postgres://kitchen_table:postgres@db:5432/kitchen_table
       # Initial administrator, created at first start (the password is not changed afterwards).
-      ADMIN_USERNAME: admin
-      ADMIN_PASSWORD: change-me-admin
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      ADMIN_NAME: ${ADMIN_NAME:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       # Language for new users and seeded categories: en or it.
-      DEFAULT_LANGUAGE: en
+      DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-en}
       # Optional accent color for buttons and the browser theme color, as #rrggbb (default: red).
-      # ACCENT_COLOR: "#b91c1c"
+      ACCENT_COLOR: ${ACCENT_COLOR:-}
       # Address users reach the app at, used in invite links and for origin checks.
-      PUBLIC_URL: http://localhost:3928
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
       # At least 32 random characters, e.g. `openssl rand -base64 32`.
-      BETTER_AUTH_SECRET: change-me-to-a-long-random-secret-value
-      # AUTH_BASE_URL: http://localhost:3000   # defaults to PUBLIC_URL
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
+      AUTH_BASE_URL: ${AUTH_BASE_URL:-}
       # Optional SMTP. When set, invite links (that carry an email) and password reset links are
       # also emailed; without it, or if sending fails, the links are only shown to the sender.
       # Port 465 uses implicit TLS, other ports use STARTTLS when the server offers it.
-      # SMTP_HOST: smtp.example.com
-      # SMTP_PORT: 587
-      # SMTP_USER: user
-      # SMTP_PASSWORD: secret
-      # SMTP_FROM: kitchen-table@example.com
-      # Optional web push (needs HTTPS). Generate keys with `npx web-push generate-vapid-keys`.
-      # VAPID_PUBLIC_KEY: ...
-      # VAPID_PRIVATE_KEY: ...
-      # VAPID_SUBJECT: mailto:admin@example.com   # defaults to PUBLIC_URL
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      # Optional web push (needs HTTPS). See the README for key generation.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       # Let group invites create new accounts (default true); false = invitee needs an account.
-      # GROUP_INVITE_SIGNUP: 'true'
-      LOG_LEVEL: info
+      GROUP_INVITE_SIGNUP: ${GROUP_INVITE_SIGNUP:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1']
       interval: 15s
