@@ -49,6 +49,12 @@ export const AmountSchema = z
   .openapi('Amount');
 
 export const Language = z.enum(LANGUAGES);
+export const NewUserSchema = z.object({
+  username: z.string().regex(/^[a-zA-Z0-9_.]{3,30}$/),
+  password: z.string().min(8).max(128),
+  name: z.string().min(1).max(100).optional(),
+  language: Language.optional(),
+});
 export const Page = {
   limit: z.coerce.number().int().min(1).max(200).optional(),
   cursor: z.string().max(200).optional(),

@@ -1,45 +1,35 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useState, type FormEvent, type MutableRefObject } from 'react';
 import type { LocalDate } from '@kitchen-table/domain';
-import { api, newId, unwrap } from '../lib/api';
+import { newId } from '../lib/api';
 import { syncConversion, type ConversionField, type ConversionState } from '../lib/conversion';
 import { fromZonedInput, inputForDay, todayIn, toZonedInput } from '../lib/datetime';
 import { useErrorText } from '../lib/hooks';
-import { isOfflineError, queueWrite } from '../lib/offline';
 import { formatMoney } from '../lib/money';
 import type { PendingTransaction } from '../lib/pending';
-import { notify } from '../lib/toast';
+import { useAccounts, useCurrencies, useMe, useSettings } from '../lib/queries';
 import {
-  keys,
-  useAccounts,
-  useCurrencies,
-  useInvalidateTransactions,
-  useMe,
-  useSettings,
-} from '../lib/queries';
-import type {
-  Frequency,
-  Scope,
-  TransactionInput,
-  TransactionType,
-} from '../lib/types';
-import { cn } from '../lib/utils';
+  buildTransactionInput,
+  isValidDraft,
+  type TransactionDraft,
+} from '../lib/transaction-input';
+import type { TransactionType } from '../lib/types';
+import { useTransactionWrites } from '../lib/use-transaction-writes';
 import { AccountSelect } from './account-type-select';
 import { AmountInput } from './amount-input';
 import { AutocompleteInput, TagInput } from './autocomplete-input';
 import { CategoryPicker } from './category-picker';
+import { ConversionFields } from './conversion-fields';
 import { CurrencySelect, sameOwner, useCurrencyPrecision } from './money';
+import { RepeatFields, type RepeatValue } from './repeat-fields';
 import { ScopeChoice } from './series-scope';
+import { TransactionTypeTabs } from './transaction-type-tabs';
 import { Button } from './ui/button';
+import { Disclosure } from './ui/disclosure';
 import { ErrorText, Field, Textarea } from './ui/field';
 import { Input, Select } from './ui/input';
-
-const TYPES = ['expense', 'earning', 'transfer', 'conversion'] as const;
-const FREQUENCIES: Frequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
 
 export interface FormDefaults {
   date?: LocalDate;
@@ -61,8 +51,6 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
   const tagsId = useId();
   const tc = useTranslations('common');
   const errorText = useErrorText();
-  const client = useQueryClient();
-  const invalidate = useInvalidateTransactions();
   const timeZone = useSettings().data?.timezone ?? 'UTC';
   const accounts = useAccounts().data ?? [];
   const currencies = useCurrencies().data ?? [];
@@ -110,12 +98,11 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
   const [target, setTarget] = useState<bigint | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const inSeries = Boolean(transaction?.repetitionId);
-  const [repeatFrequency, setRepeatFrequency] = useState<Frequency | ''>(
-    transaction?.repeat?.frequency ?? '',
-  );
-  const [repeatEvery, setRepeatEvery] = useState(String(transaction?.repeat?.interval ?? 1));
-  const [repeatUntil, setRepeatUntil] = useState(transaction?.repeat?.endDate ?? '');
-  const [repeatOpen, setRepeatOpen] = useState(Boolean(transaction?.repeat));
+  const [repeat, setRepeat] = useState<RepeatValue>(() => ({
+    frequency: transaction?.repeat?.frequency ?? '',
+    every: String(transaction?.repeat?.interval ?? 1),
+    until: transaction?.repeat?.endDate ?? '',
+  }));
   const [askScope, setAskScope] = useState<'save' | 'delete' | null>(null);
   const [feeOpen, setFeeOpen] = useState(Boolean(transaction?.fee && BigInt(transaction.fee) > 0n));
   const me = useMe().data;
@@ -181,36 +168,27 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
     changeCurrency(account.defaultCurrency, 'source');
   };
 
-  const valid = (() => {
-    if (!accountId || !currency || !when) return false;
-    if (repeatFrequency && type !== 'adjustment') {
-      if (!/^[1-9]\d{0,3}$/.test(repeatEvery)) return false;
-      if (repeatUntil && repeatUntil < when.slice(0, 10)) return false;
-    }
-    switch (type) {
-      case 'expense':
-      case 'earning':
-        return amount !== null && amount >= 0n;
-      case 'transfer':
-        return (
-          amount !== null &&
-          amount > 0n &&
-          destinationAccountId !== '' &&
-          destinationAccountId !== accountId
-        );
-      case 'conversion':
-        return (
-          amount !== null &&
-          amount > 0n &&
-          destinationCurrency !== '' &&
-          destinationCurrency !== currency &&
-          conversion.destination !== null &&
-          conversion.destination > 0n
-        );
-      case 'adjustment':
-        return adjustMode === 'target' ? target !== null : amount !== null && amount !== 0n;
-    }
-  })();
+  const draft: TransactionDraft = {
+    type,
+    accountId,
+    currency,
+    amount,
+    when,
+    name,
+    notes,
+    tags,
+    categoryId,
+    destinationAccountId,
+    fee,
+    destinationCurrency,
+    destinationAmount: conversion.destination,
+    adjustMode,
+    target,
+    repeatFrequency: repeat.frequency,
+    repeatEvery: repeat.every,
+    repeatUntil: repeat.until,
+  };
+  const valid = isValidDraft(draft);
 
   // An untouched date keeps its exact instant: "now" for a new transaction, so balance adjustments
   // see everything entered before; the stored value for an edit, which would lose its seconds.
@@ -222,114 +200,17 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
     return fromZonedInput(when, timeZone).toISOString();
   };
 
-  const buildInput = (scope?: Scope): TransactionInput => {
-    const base = {
-      accountId,
-      occurredAt: occurredAt(),
-      currency,
-      name: name.trim() || null,
-      notes: notes.trim() || null,
-      tags,
-      // A transaction only queued on this device has no stored version to be based on.
-      ...(transaction && transaction.pending !== 'new' ? { updatedAt: transaction.updatedAt } : {}),
-      // A rule edit only makes sense for the whole series or from here on.
-      ...(repeatFrequency && type !== 'adjustment' && scope !== 'this'
-        ? {
-            repeat: {
-              frequency: repeatFrequency,
-              interval: Number(repeatEvery),
-              endDate: repeatUntil || null,
-            },
-          }
-        : {}),
-    };
-    switch (type) {
-      case 'expense':
-      case 'earning':
-        return { ...base, type, amount: String(amount), categoryId: categoryId || null };
-      case 'transfer':
-        return {
-          ...base,
-          type,
-          amount: String(amount),
-          destinationAccountId,
-          ...(fee ? { fee: String(fee) } : {}),
-        };
-      case 'conversion':
-        return {
-          ...base,
-          type,
-          amount: String(amount),
-          destinationCurrency,
-          destinationAmount: String(conversion.destination),
-        };
-      case 'adjustment':
-        return adjustMode === 'target'
-          ? { ...base, type, targetBalance: String(target) }
-          : { ...base, type, amount: String(amount) };
-    }
-  };
-
-  const save = useMutation({
-    mutationFn: async (scope?: Scope) => {
-      const body = buildInput(scope);
-      try {
-        await unwrap(
-          api.PUT('/api/v1/transactions/{id}', {
-            params: { path: { id }, query: scope ? { scope } : {} },
-            body,
-          }),
-        );
-        return { queued: false };
-      } catch (error) {
-        // Without a connection the write waits on this device and is replayed later.
-        const userId = client.getQueryData<{ id: string }>(keys.me)?.id;
-        if (!userId || !isOfflineError(error)) throw error;
-        await queueWrite({
-          id,
-          userId,
-          clientUpdatedAt: new Date().toISOString(),
-          ...(scope ? { scope } : {}),
-          transaction: body,
-        });
-        return { queued: true };
-      }
-    },
-    onSuccess: async ({ queued }) => {
-      if (queued) notify('offline.queued');
-      else await invalidate();
-      onDone();
-    },
-  });
-
-  const remove = useMutation({
-    mutationFn: async (scope?: Scope) => {
-      try {
-        await unwrap(
-          api.DELETE('/api/v1/transactions/{id}', {
-            params: { path: { id }, query: scope ? { scope } : {} },
-          }),
-        );
-        return { queued: false };
-      } catch (error) {
-        const userId = client.getQueryData<{ id: string }>(keys.me)?.id;
-        if (!userId || !transaction || !isOfflineError(error)) throw error;
-        await queueWrite({
-          id,
-          userId,
-          clientUpdatedAt: new Date().toISOString(),
-          ...(scope ? { scope } : {}),
-          delete: true,
-          ...(transaction.pending === 'new' ? {} : { baseUpdatedAt: transaction.updatedAt }),
-        });
-        return { queued: true };
-      }
-    },
-    onSuccess: async ({ queued }) => {
-      if (queued) notify('offline.queued');
-      else await invalidate();
-      onDone();
-    },
+  const { save, remove } = useTransactionWrites({
+    id,
+    transaction,
+    onDone,
+    buildInput: (scope) =>
+      buildTransactionInput(draft, {
+        occurredAt: occurredAt(),
+        // A transaction only queued on this device has no stored version to be based on.
+        updatedAt: transaction && transaction.pending !== 'new' ? transaction.updatedAt : undefined,
+        scope,
+      }),
   });
 
   const submit = (e: FormEvent) => {
@@ -362,28 +243,7 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
       {isAdjustment ? (
         <p className="text-sm font-medium">{t('type.adjustment')}</p>
       ) : (
-        <div role="tablist" aria-label={t('type.label')} className="grid grid-cols-4 gap-1">
-          {TYPES.map((tp) => (
-            <button
-              key={tp}
-              type="button"
-              role="tab"
-              aria-selected={type === tp}
-              onClick={() => changeType(tp)}
-              className={cn(
-                'rounded-md border border-border px-1 py-2 text-xs font-medium',
-                type === tp &&
-                  (tp === 'expense'
-                    ? 'border-expense bg-expense text-background'
-                    : tp === 'earning'
-                      ? 'border-earning bg-earning text-background'
-                      : 'border-primary bg-primary text-primary-foreground'),
-              )}
-            >
-              {t(`type.${tp}`)}
-            </button>
-          ))}
-        </div>
+        <TransactionTypeTabs value={type} onChange={changeType} />
       )}
 
       <Field label={t('date')}>
@@ -451,59 +311,28 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
       )}
 
       {type === 'transfer' && (
-        <section className="flex flex-col gap-3">
-          <button
-            type="button"
-            aria-expanded={feeOpen}
-            aria-controls="transaction-fee"
-            onClick={() => setFeeOpen((open) => !open)}
-            className="flex items-center gap-1 text-sm font-medium"
-          >
-            {feeOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-            {t('fee')}
-            {!feeOpen && fee !== null && fee > 0n && (
-              <span className="font-normal text-muted-foreground">
-                · {formatMoney(fee, currency, precision, locale)}
-              </span>
-            )}
-          </button>
-          <div id="transaction-fee" hidden={!feeOpen}>
-            <Field label={t('fee')}>
-              <AmountInput value={fee} onChange={setFee} precision={precision} />
-            </Field>
-          </div>
-        </section>
+        <Disclosure
+          id="transaction-fee"
+          label={t('fee')}
+          summary={fee !== null && fee > 0n ? formatMoney(fee, currency, precision, locale) : null}
+          open={feeOpen}
+          onToggle={() => setFeeOpen((open) => !open)}
+        >
+          <Field label={t('fee')}>
+            <AmountInput value={fee} onChange={setFee} precision={precision} />
+          </Field>
+        </Disclosure>
       )}
 
       {type === 'conversion' && (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t('destinationAmount')}>
-              <AmountInput
-                value={conversion.destination}
-                precision={destPrecision}
-                onChange={(v) => edit('destination', { destination: v })}
-              />
-            </Field>
-            <Field label={t('destinationCurrency')}>
-              <CurrencySelect
-                value={destinationCurrency}
-                owner={owner}
-                onChange={(c) => changeCurrency(c, 'destination')}
-              />
-            </Field>
-          </div>
-          <Field label={t('rate')}>
-            <Input
-              inputMode="decimal"
-              autoComplete="off"
-              value={conversion.rate}
-              onChange={(e) => {
-                if (/^[\d.,]*$/.test(e.target.value)) edit('rate', { rate: e.target.value });
-              }}
-            />
-          </Field>
-        </>
+        <ConversionFields
+          conversion={conversion}
+          currency={destinationCurrency}
+          precision={destPrecision}
+          owner={owner}
+          onEdit={edit}
+          onCurrencyChange={(c) => changeCurrency(c, 'destination')}
+        />
       )}
 
       {money && (
@@ -524,59 +353,7 @@ export function TransactionForm({ transaction, defaults, dirtyRef, onDone }: Pro
         <Textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
       </Field>
 
-      {!isAdjustment && (
-        <section className="flex flex-col gap-3">
-          <button
-            type="button"
-            aria-expanded={repeatOpen}
-            aria-controls="transaction-repeat"
-            tabIndex={-1}
-            onClick={() => setRepeatOpen((open) => !open)}
-            className="flex items-center gap-1 text-sm font-medium"
-          >
-            {repeatOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-            {t('repeat.label')}
-            {!repeatOpen && repeatFrequency && (
-              <span className="font-normal text-muted-foreground">· {t(`repeat.${repeatFrequency}`)}</span>
-            )}
-          </button>
-          <div id="transaction-repeat" hidden={!repeatOpen} className="flex flex-col gap-3">
-            <Field label={t('repeat.label')}>
-              <Select
-                value={repeatFrequency}
-                onChange={(e) => setRepeatFrequency(e.target.value as Frequency | '')}
-              >
-                {!inSeries && <option value="">{t('repeat.none')}</option>}
-                {FREQUENCIES.map((f) => (
-                  <option key={f} value={f}>
-                    {t(`repeat.${f}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {repeatFrequency && (
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t('repeat.every')}>
-                  <Input
-                    inputMode="numeric"
-                    value={repeatEvery}
-                    onChange={(e) => {
-                      if (/^\d{0,4}$/.test(e.target.value)) setRepeatEvery(e.target.value);
-                    }}
-                  />
-                </Field>
-                <Field label={t('repeat.until')}>
-                  <Input
-                    type="date"
-                    value={repeatUntil}
-                    onChange={(e) => setRepeatUntil(e.target.value)}
-                  />
-                </Field>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+      {!isAdjustment && <RepeatFields value={repeat} onChange={setRepeat} inSeries={inSeries} />}
 
       <ErrorText message={errorText(save.error ?? remove.error)} />
 

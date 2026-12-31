@@ -6,7 +6,10 @@ import type { AppDeps } from '../context';
 import { user } from '../db/auth-schema';
 import { toAppError, UnauthorizedError } from '../errors';
 import { registerAccountRoutes } from './routes/account';
+import { registerAdminRoutes } from './routes/admin';
+import { registerAuthRoutes } from './routes/auth';
 import { registerGroups } from './routes/groups';
+import { registerLinkRoutes } from './routes/links';
 import { registerNotifications } from './routes/notifications';
 import { registerReference } from './routes/reference';
 import { registerReports } from './routes/reports';
@@ -101,7 +104,10 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
 
   app.use('/api/v1/*', authenticate(deps));
 
+  registerAuthRoutes(app, deps);
   registerAccountRoutes(app, deps);
+  registerLinkRoutes(app, deps);
+  registerAdminRoutes(app, deps);
   registerReference(app, deps);
   registerGroups(app, deps);
   registerShares(app, deps);
