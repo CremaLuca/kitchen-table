@@ -15,6 +15,7 @@ Changes that matter to people running an instance. See [Upgrading](README.md#upg
 ### Fixed
 
 - The Budget page counted only the spending of the 1st of the month (of 1 January for yearly budgets). Stored data was not affected.
+- Updated Next.js to 16.5.3 to address a framework security advisory.
 
 ### Upgrade notes
 

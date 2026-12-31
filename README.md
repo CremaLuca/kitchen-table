@@ -4,6 +4,14 @@ Self-hosted, multi-user, multi-currency expense tracker. Product behavior: [kitc
 
 Status: backend (domain, server, REST API, generated client) and the web UI (calendar, budget, statistics, accounts, search, settings, groups, admin) are implemented, including recurrence, groups, sharing with the owner filter, admin tools, optional email, web push notifications and offline use. Docker, a real PostgreSQL run and a manual device pass are the remaining checks, see [plans/4-next-plan.md](plans/4-next-plan.md).
 
+## Screenshots
+
+Representative views from a local run populated with imported transactions:
+
+| Calendar | Budget | Statistics |
+| --- | --- | --- |
+| ![Calendar view](screenshots/calendar.png) | ![Budget view](screenshots/budget.png) | ![Statistics view](screenshots/statistics.png) |
+
 ## Layout
 
 | Path                  | Role                                                                 |
